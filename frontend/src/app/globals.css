@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/* Threads & Knots design tokens (UX blueprint §3): wine/burgundy primary, champagne, ivory, rose gold, charcoal. */
+@theme {
+  --color-wine-50: #fbf3f5;
+  --color-wine-100: #f5e3e8;
+  --color-wine-200: #e9c3cd;
+  --color-wine-300: #d796a7;
+  --color-wine-400: #bf6580;
+  --color-wine-500: #a03f5e;
+  --color-wine-600: #862c4a;
+  --color-wine-700: #6e223c;
+  --color-wine-800: #5a1d33;
+  --color-wine-900: #3f1424;
+
+  --color-champagne-50: #fdfaf3;
+  --color-champagne-100: #f7efdc;
+  --color-champagne-200: #eedfbd;
+  --color-champagne-300: #e1c993;
+  --color-champagne-400: #c9a865;
+
+  /* Page background, matched to threadsandknots.co.in. */
+  --color-ivory: #fff8f4;
+  --color-rosegold: #b76e79;
+  --color-rosegold-light: #e8c4b8;
+
+  /* Brand pink used for buttons, matched to threadsandknots.co.in. */
+  --color-brand: #ff017e;
+  --color-brand-hover: #d63384;
+  --color-brand-active: #b5226f;
+
+  /* Deep rose background for the sidebar, mobile menu and sign-in panel (white text ≈ 7.9:1 contrast). */
+  --color-panel: #9d174d;
+
+  --color-charcoal-50: #f6f5f4;
+  --color-charcoal-100: #e9e7e5;
+  --color-charcoal-200: #d3cfcc;
+  --color-charcoal-300: #aaa49f;
+  --color-charcoal-400: #7f7873;
+  --color-charcoal-500: #5f5955;
+  --color-charcoal-600: #4a4542;
+  --color-charcoal-700: #393533;
+  --color-charcoal-800: #2b2827;
+  --color-charcoal-900: #1d1b1a;
+
+  --color-success-50: #eef8f1;
+  --color-success-600: #2f7a4b;
+  --color-success-700: #24603b;
+  --color-warning-50: #fdf6e7;
+  --color-warning-600: #9a6510;
+  --color-danger-50: #fcefee;
+  --color-danger-600: #b3322b;
+  --color-danger-700: #922720;
+
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial,
+    sans-serif;
+  --font-display: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman",
+    serif;
+
+  --shadow-card: 0 1px 2px rgb(63 20 36 / 0.06), 0 4px 16px rgb(63 20 36 / 0.05);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-ivory text-charcoal-800 antialiased;
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    @apply text-charcoal-900;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-wine-500;
+  }
+
+  dialog::backdrop {
+    background: rgb(29 27 26 / 0.45);
+  }
+
+  input[type="number"]::-webkit-inner-spin-button {
+    opacity: 0.4;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

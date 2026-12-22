@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: threads-knots-bms
+  datasource:
+    url: ${TNK_DB_URL:jdbc:postgresql://127.0.0.1:5432/threads_knots_dev}
+    username: ${TNK_DB_USER:threads_knots}
+    password: ${TNK_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${TNK_DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  session:
+    store-type: jdbc
+    jdbc:
+      initialize-schema: never
+      cleanup-cron: "0 */10 * * * *"
+    timeout: ${TNK_SESSION_TIMEOUT:8h}
+  jackson:
+    default-property-inclusion: non_null
+    deserialization:
+      fail-on-unknown-properties: true
+      use-big-decimal-for-floats: true
+  mvc:
+    problemdetails:
+      enabled: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+  web:
+    # English-only: ignore Accept-Language so validation and framework messages are never localized.
+    locale: en
+    locale-resolver: fixed
+
+server:
+  port: ${TNK_PORT:8080}
+  forward-headers-strategy: ${TNK_FORWARD_HEADERS:none}
+  tomcat:
+    # Read (and reject) oversized uploads instead of resetting the connection.
+    max-swallow-size: 20MB
+  error:
+    include-message: never
+    include-stacktrace: never
+  servlet:
+    session:
+      cookie:
+        name: TNK_SESSION
+        http-only: true
+        secure: ${TNK_SECURE_COOKIES:true}
+        same-site: lax
+        path: /
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+springdoc:
+  api-docs:
+    enabled: ${TNK_API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${TNK_API_DOCS_ENABLED:false}
+  paths-to-match: /api/v1/**
+
+tnk:
+  business-zone: ${TNK_BUSINESS_ZONE:Asia/Kolkata}
+  storage:
+    # Order design reference files. Back this folder up together with the database.
+    attachments-dir: ${TNK_ATTACHMENTS_DIR:./data/attachments}
+  bootstrap:
+    owner-email: ${TNK_OWNER_EMAIL:}
+    owner-password: ${TNK_OWNER_PASSWORD:}
+    owner-name: ${TNK_OWNER_NAME:Boutique Owner}
+  security:
+    max-failed-logins: ${TNK_MAX_FAILED_LOGINS:5}
+    lockout-minutes: ${TNK_LOCKOUT_MINUTES:15}

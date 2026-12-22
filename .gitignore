@@ -1,0 +1,29 @@
+# Dependencies & build output
+node_modules/
+.next/
+out/
+backend/target/
+*.tsbuildinfo
+next-env.d.ts
+
+# Runtime data (uploaded order attachments in local development)
+backend/data/
+data/
+
+# Test artefacts
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+
+# Local configuration & secrets
+.env
+.env.*
+!.env.example
+
+# Editors & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

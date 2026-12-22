@@ -1,0 +1,56 @@
+name: threads-knots-bms
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-threads_knots}
+      POSTGRES_USER: ${POSTGRES_USER:-threads_knots}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TNK_DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-threads_knots}
+      TNK_DB_USER: ${POSTGRES_USER:-threads_knots}
+      TNK_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      TNK_OWNER_EMAIL: ${TNK_OWNER_EMAIL:-}
+      TNK_OWNER_PASSWORD: ${TNK_OWNER_PASSWORD:-}
+      TNK_OWNER_NAME: ${TNK_OWNER_NAME:-Boutique Owner}
+      TNK_SECURE_COOKIES: ${TNK_SECURE_COOKIES:-true}
+      TNK_FORWARD_HEADERS: ${TNK_FORWARD_HEADERS:-none}
+      TNK_SESSION_TIMEOUT: ${TNK_SESSION_TIMEOUT:-8h}
+      TNK_BUSINESS_ZONE: ${TNK_BUSINESS_ZONE:-Asia/Kolkata}
+      TNK_API_DOCS_ENABLED: ${TNK_API_DOCS_ENABLED:-false}
+    volumes:
+      - attachments:/app/data/attachments
+    # Not published: only the frontend talks to the API.
+    expose:
+      - "8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        TNK_BACKEND_URL: http://backend:8080
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+volumes:
+  db-data:
+  attachments:
