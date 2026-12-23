@@ -16,7 +16,12 @@ class OrderRulesTest {
     void garmentsFollowTheProductionTransitionMatrix() {
         assertThat(OrderRules.nextStatuses(ItemStatus.RECEIVED)).containsExactly(ItemStatus.CUTTING);
         assertThat(OrderRules.nextStatuses(ItemStatus.STITCHING))
+                .containsExactly(ItemStatus.EMBROIDERY, ItemStatus.TRIAL, ItemStatus.QUALITY_CHECK);
+        // With the optional embroidery stage switched off (the default), the choices are unchanged.
+        assertThat(OrderRules.nextStatuses(ItemStatus.STITCHING, java.util.Set.of(ItemStatus.EMBROIDERY)))
                 .containsExactly(ItemStatus.TRIAL, ItemStatus.QUALITY_CHECK);
+        assertThat(OrderRules.nextStatuses(ItemStatus.CUTTING, java.util.Set.of(ItemStatus.EMBROIDERY)))
+                .containsExactly(ItemStatus.STITCHING);
         assertThat(OrderRules.canMove(ItemStatus.QUALITY_CHECK, ItemStatus.ALTERATION)).isTrue();
         assertThat(OrderRules.canMove(ItemStatus.RECEIVED, ItemStatus.STITCHING)).isFalse();
         assertThat(OrderRules.canMove(ItemStatus.DRAFT, ItemStatus.RECEIVED)).isFalse();
@@ -50,6 +55,7 @@ class OrderRulesTest {
         LocalDate today = LocalDate.of(2026, 12, 22);
         LocalDate yesterday = today.minusDays(1);
         assertThat(OrderRules.isOverdue(ItemStatus.STITCHING, yesterday, today)).isTrue();
+        assertThat(OrderRules.isOverdue(ItemStatus.EMBROIDERY, yesterday, today)).isTrue();
         assertThat(OrderRules.isOverdue(ItemStatus.READY, yesterday, today)).isFalse();
         assertThat(OrderRules.isOverdue(ItemStatus.STITCHING, today, today)).isFalse();
         assertThat(OrderRules.isOverdue(OrderStatus.READY, yesterday, today)).isTrue();

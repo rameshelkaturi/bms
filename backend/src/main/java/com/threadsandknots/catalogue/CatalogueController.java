@@ -27,7 +27,7 @@ public class CatalogueController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('MEASUREMENT_VIEW', 'CATALOGUE_MANAGE', 'ORDER_VIEW')")
+    @PreAuthorize("hasAnyAuthority('MEASUREMENT_VIEW', 'CATALOGUE_MANAGE', 'ORDER_VIEW', 'PRODUCTION_VIEW')")
     public List<CatalogueDtos.GarmentTypeResponse> list(@RequestParam(defaultValue = "false") boolean includeInactive) {
         return service.list(includeInactive && CurrentUser.require().has(Permissions.CATALOGUE_MANAGE));
     }
@@ -47,7 +47,7 @@ public class CatalogueController {
     }
 
     @GetMapping("/{id}/template")
-    @PreAuthorize("hasAnyAuthority('MEASUREMENT_VIEW', 'CATALOGUE_MANAGE', 'ORDER_VIEW')")
+    @PreAuthorize("hasAnyAuthority('MEASUREMENT_VIEW', 'CATALOGUE_MANAGE', 'ORDER_VIEW', 'PRODUCTION_OWN_WORK')")
     public CatalogueDtos.TemplateResponse template(@PathVariable long id,
                                                    @RequestParam(defaultValue = "false") boolean includeInactive) {
         return service.template(id, includeInactive && CurrentUser.require().has(Permissions.CATALOGUE_MANAGE));

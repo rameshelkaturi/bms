@@ -1,10 +1,10 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { attachmentUrl, useOrderItemQuery, useTemplateQuery } from "@/lib/api";
+import { attachmentUrl, useGarmentProductionQuery, useOrderItemQuery, useTemplateQuery } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { ITEM_STATUS_LABELS, PRIORITY_LABELS } from "@/lib/labels";
+import { ITEM_STATUS_LABELS, PRIORITY_LABELS, TASK_STATUS_LABELS, TASK_TYPE_LABELS } from "@/lib/labels";
 import { Card, EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/ui/Feedback";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { displayValue } from "@/components/measurements/display";
@@ -17,8 +17,10 @@ export default function JobCardPage() {
   const orderId = Number(params.id);
   const itemId = Number(params.itemId);
   const canView = useCan("ORDER_VIEW");
+  const canViewProduction = useCan("PRODUCTION_VIEW");
   const { data, error, isLoading, refetch } = useOrderItemQuery({ orderId, itemId }, { skip: !canView || !Number.isFinite(orderId) || !Number.isFinite(itemId) });
   const { data: template } = useTemplateQuery({ garmentTypeId: data?.item.garmentTypeId ?? 0 }, { skip: !data });
+  const { data: production } = useGarmentProductionQuery({ orderId, itemId }, { skip: !data || !canViewProduction || data.order.status === "DRAFT" });
 
   if (!canView) {
     return (
@@ -123,6 +125,31 @@ export default function JobCardPage() {
 
         <section className="border-t border-champagne-200 py-5">
           <h2 className="mb-2 text-base font-semibold">Production</h2>
+          {production && production.tasks.some((t) => t.status !== "CANCELLED") && (
+            <table className="mb-4 w-full">
+              <caption className="sr-only">Assigned work</caption>
+              <thead className="text-left text-xs uppercase tracking-wide text-charcoal-500">
+                <tr>
+                  <th scope="col" className="py-1 font-medium">Work</th>
+                  <th scope="col" className="py-1 font-medium">Tailor</th>
+                  <th scope="col" className="py-1 font-medium">Due</th>
+                  <th scope="col" className="py-1 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-champagne-100">
+                {production.tasks
+                  .filter((t) => t.status !== "CANCELLED")
+                  .map((t) => (
+                    <tr key={t.id}>
+                      <td className="py-1.5">{`${TASK_TYPE_LABELS[t.type]}${t.instructions ? ` — ${t.instructions}` : ""}`}</td>
+                      <td className="py-1.5">{t.assigneeName ?? "Not assigned"}</td>
+                      <td className="py-1.5">{formatDate(t.dueDate)}</td>
+                      <td className="py-1.5">{TASK_STATUS_LABELS[t.status]}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          )}
           <table className="w-full">
             <thead className="text-left text-xs uppercase tracking-wide text-charcoal-500">
               <tr>

@@ -4,14 +4,16 @@ A private, English-language back-office for the Threads & Knots boutique, built 
 [FRS & UX Blueprint](./Threads_and_Knots_BMS_FRS_UX_Blueprint_v1.0.docx) and the
 [Software Requirements Specification](./requirements.docx). Both are version 1.1, updated for the English-only decision.
 
-This repository delivers **Phase 1 – Foundation** and **Phase 2 – Orders & design**:
+This repository delivers **Phase 1 – Foundation**, **Phase 2 – Orders & design** and **Phase 3 – Production**:
 - the design system and app shell;
 - staff sign-in with role-based access control;
 - customer management and versioned measurements;
 - orders with multiple garments, design details, immutable measurement snapshots, garment status tracking,
-  advance and part payments, and design reference files.
+  advance and part payments, and design reference files;
+- production management: configurable stages, cutting/stitching/embroidery/alteration tasks with tailor assignment
+  and workload, a production board, a tailor workspace, trials, alterations and quality checks.
 
-Full production planning, billing, inventory and reporting follow in later phases (see [Roadmap](#roadmap)).
+Billing, inventory and reporting follow in later phases (see [Roadmap](#roadmap)).
 
 | Layer | Technology |
 |---|---|
@@ -25,7 +27,7 @@ Full production planning, billing, inventory and reporting follow in later phase
 - **Sign-in and sessions**: server-side sessions stored in PostgreSQL, CSRF protection, login lockout after
   repeated failures, forced password change for new or reset accounts, and immediate revocation when a staff
   member's role, status or password changes.
-- **Roles and permissions**: Owner, Manager, Designer and Tailor roles with fifteen permissions. The Owner can tune
+- **Roles and permissions**: Owner, Manager, Designer and Tailor roles with eighteen permissions. The Owner can tune
   non-owner roles; owner-only permissions can't be delegated.
 - **Staff administration**: create, edit and deactivate staff, and reset passwords. The last active Owner is protected.
 - **Customers**: register, search (name, mobile, email, code), filter and sort; multiple addresses;
@@ -62,6 +64,30 @@ Full production planning, billing, inventory and reporting follow in later phase
 - **Printable documents**: an order receipt for the customer and a job card per garment. Job cards never show prices.
 - **Integration with existing screens**: Customer 360 Orders tab, order columns in the customer list, order KPIs on
   the dashboard, and **Use in order** on measurement profiles.
+
+## Phase 3 features (production and tailoring)
+
+- **Production stages**: Received → Cutting → Stitching → (optional Embroidery / external work) → Trial ⇄ Alteration
+  → Quality check → Ready → Delivered. Embroidery (off by default) and Trial can be switched on or off in
+  **Production stages**; switched-off stages can't be entered.
+- **Tasks and tailor assignment**: separate cutting, stitching, embroidery, alteration and finishing tasks per
+  garment, assigned and reassigned with an append-only history. Tasks record start and completion times, can be put
+  on hold with a reason, and starting a task moves the garment into that stage. A garment can't leave a stage while
+  that stage's task is still open, and stitching can't start before cutting.
+- **Production board**: a column per stage with garment cards (due date, priority, overdue flag, tailors, next
+  trial), filters by garment, priority, tailor and overdue, and permitted status moves.
+- **Tailors & workload**: open, in-progress, on-hold, overdue and recently finished work per tailor.
+- **Tailor workspace (My work)**: tailors see only their own tasks, with the design, read-only measurement snapshot,
+  instructions and reference photos, but never customer names, prices or payments. They can start, hold, resume
+  and finish their work from a phone.
+- **Trials**: schedule, reschedule or cancel fittings, record customer approval or the alteration needed, optionally
+  assign the alteration to a tailor and book a re-trial. A trial calendar lists fittings by day.
+- **Alterations**: every alteration records its reason, instructions, due date, tailor and source (trial, quality
+  check or customer request), and closes when the garment moves on.
+- **Quality checks**: a checklist inspection with defects and reviewer. A pass marks the garment ready; a fail sends
+  it to alteration. Every move out of Quality check has an inspection record.
+- **Integration**: production panels on the garment page, assigned work on the job card, production and "my work"
+  KPIs on the dashboard, and every production event on the order timeline and audit log.
 
 ## Quick start (local development)
 
@@ -104,6 +130,8 @@ To run the whole stack in containers, copy `.env.example` to `.env`, fill it in,
 - [Developer guide](./docs/developer-guide.md): architecture, configuration, API, security model, testing,
   deployment and troubleshooting.
 - [Database](./docs/database.md): schema ERD, migrations and upgrade notes.
+- [Tester guide](./docs/tester-guide.md): manual test cases for every feature, business scenarios, a role/access
+  matrix and a sign-off checklist.
 - [API contract](./docs/openapi.json): OpenAPI 3 specification exported from the backend.
 - [English-only conversion](./docs/english-only.md): record of the removal of multilingual (Telugu) support,
   including API changes and verification.
@@ -124,7 +152,7 @@ bms/
 │   ├── src/app/
 │   │   ├── layout.tsx       Root layout (wraps every page in AuthGate)
 │   │   ├── page.tsx         Dashboard
-│   │   ├── customers/, orders/, measurements/, settings/, admin/, account/   Signed-in screens
+│   │   ├── customers/, orders/, production/, my-work/, measurements/, settings/, admin/, account/   Signed-in screens
 │   │   └── login/, change-password/                                       Public screens
 │   └── src/components/AuthGate.tsx   Sign-in check and app shell for non-public routes
 ├── docs/       Developer documentation
@@ -138,6 +166,6 @@ bms/
 |---|---|
 | 1 – Foundation ✅ | Design system, shell, auth/RBAC, staff, customers, garment templates, measurements, audit |
 | 2 – Orders & design ✅ | Order wizard, multiple garments, design details, measurement snapshots, garment status lifecycle, advance/part payments, receipts, job cards, reference files |
-| 3 – Production | Tailor assignment and workload, cutting/stitching tasks, production board, trials calendar, QC records |
+| 3 – Production ✅ | Configurable stages, cutting/stitching/embroidery/alteration tasks, tailor assignment and workload, production board, tailor workspace, trials calendar, alterations, QC records |
 | 4 – Billing | Tax/GST invoices, refunds, payment gateways, expenses |
 | 5 – Inventory & reports | Fabric/stock, suppliers, ready-made sales, notifications, business reports, exports |

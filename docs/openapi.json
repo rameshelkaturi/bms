@@ -121,6 +121,200 @@
         }
       }
     },
+    "/api/v1/production/tasks/{id}": {
+      "put": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "updateTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/tasks/{id}/assign": {
+      "put": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "assign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/stages/{code}": {
+      "put": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "updateStage",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "RECEIVED",
+                "CUTTING",
+                "STITCHING",
+                "EMBROIDERY",
+                "TRIAL",
+                "ALTERATION",
+                "QUALITY_CHECK",
+                "READY",
+                "DELIVERED",
+                "CANCELLED"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/items/{itemId}/trials/{trialId}": {
+      "put": {
+        "tags": [
+          "garment-production-controller"
+        ],
+        "operationId": "rescheduleTrial",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "trialId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleTrialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GarmentProduction"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orders/{id}": {
       "get": {
         "tags": [
@@ -794,6 +988,135 @@
         }
       }
     },
+    "/api/v1/production/tasks": {
+      "get": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "tasks",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CUTTING",
+                "STITCHING",
+                "EMBROIDERY",
+                "ALTERATION",
+                "FINISHING"
+              ]
+            }
+          },
+          {
+            "name": "assigneeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "unassigned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "overdue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseTaskResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "createTask",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orders": {
       "get": {
         "tags": [
@@ -942,6 +1265,274 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/items/{itemId}/trials": {
+      "post": {
+        "tags": [
+          "garment-production-controller"
+        ],
+        "operationId": "scheduleTrial",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleTrialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GarmentProduction"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/items/{itemId}/trials/{trialId}/result": {
+      "post": {
+        "tags": [
+          "garment-production-controller"
+        ],
+        "operationId": "trialResult",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "trialId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialResultRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GarmentProduction"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/items/{itemId}/trials/{trialId}/cancel": {
+      "post": {
+        "tags": [
+          "garment-production-controller"
+        ],
+        "operationId": "cancelTrial",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "trialId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelTrialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GarmentProduction"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/items/{itemId}/quality-checks": {
+      "post": {
+        "tags": [
+          "garment-production-controller"
+        ],
+        "operationId": "qualityCheck",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QualityCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GarmentProduction"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/items/{itemId}/alterations": {
+      "post": {
+        "tags": [
+          "garment-production-controller"
+        ],
+        "operationId": "createAlteration",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAlterationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GarmentProduction"
                 }
               }
             }
@@ -1836,6 +2427,47 @@
         }
       }
     },
+    "/api/v1/production/tasks/{id}/status": {
+      "patch": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "changeStatus_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/roles": {
       "get": {
         "tags": [
@@ -1849,6 +2481,370 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/RoleMatrix"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/workload": {
+      "get": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "workload",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkloadSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/trials": {
+      "get": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "trials",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "COMPLETED",
+                "CANCELLED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrialResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/tailors/{id}/workload": {
+      "get": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "tailorWorkload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/stages": {
+      "get": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "stages",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StageResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/my-work": {
+      "get": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "myWork",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "OPEN",
+              "enum": [
+                "OPEN",
+                "TODAY",
+                "OVERDUE",
+                "COMPLETED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/my-work/tasks/{taskId}": {
+      "get": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "job",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/my-work/tasks/{taskId}/attachments/{attachmentId}/content": {
+      "get": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "jobAttachment",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/board": {
+      "get": {
+        "tags": [
+          "production-controller"
+        ],
+        "operationId": "board",
+        "parameters": [
+          {
+            "name": "garmentTypeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NORMAL",
+                "HIGH",
+                "URGENT"
+              ]
+            }
+          },
+          {
+            "name": "assigneeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "overdue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "dueBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/items/{itemId}/production": {
+      "get": {
+        "tags": [
+          "garment-production-controller"
+        ],
+        "operationId": "production",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GarmentProduction"
                 }
               }
             }
@@ -2479,6 +3475,590 @@
           }
         }
       },
+      "UpdateTaskRequest": {
+        "type": "object",
+        "properties": {
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GarmentRef": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "garmentCode": {
+            "type": "string"
+          },
+          "garmentTypeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "garmentTypeName": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "RECEIVED",
+              "CUTTING",
+              "STITCHING",
+              "EMBROIDERY",
+              "TRIAL",
+              "ALTERATION",
+              "QUALITY_CHECK",
+              "READY",
+              "DELIVERED",
+              "CANCELLED"
+            ]
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "NORMAL",
+              "HIGH",
+              "URGENT"
+            ]
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "customerId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "customerCode": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "CUTTING",
+              "STITCHING",
+              "EMBROIDERY",
+              "ALTERATION",
+              "FINISHING"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "IN_PROGRESS",
+              "ON_HOLD",
+              "DONE",
+              "CANCELLED"
+            ]
+          },
+          "assigneeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assigneeName": {
+            "type": "string"
+          },
+          "assignedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "alterationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nextStatuses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "IN_PROGRESS",
+                "ON_HOLD",
+                "DONE",
+                "CANCELLED"
+              ]
+            }
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "garment": {
+            "$ref": "#/components/schemas/GarmentRef"
+          }
+        }
+      },
+      "AssignTaskRequest": {
+        "type": "object",
+        "properties": {
+          "assigneeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StageUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StageResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "RECEIVED",
+              "CUTTING",
+              "STITCHING",
+              "EMBROIDERY",
+              "TRIAL",
+              "ALTERATION",
+              "QUALITY_CHECK",
+              "READY",
+              "DELIVERED",
+              "CANCELLED"
+            ]
+          },
+          "optional": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "displayOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RescheduleTrialRequest": {
+        "type": "object",
+        "properties": {
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "scheduledAt"
+        ]
+      },
+      "AlterationResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "alterationNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "TRIAL",
+              "QUALITY_CHECK",
+              "REQUEST"
+            ]
+          },
+          "trialId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "qualityCheckId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "DONE",
+              "CANCELLED"
+            ]
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedByName": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assigneeName": {
+            "type": "string"
+          },
+          "taskStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "IN_PROGRESS",
+              "ON_HOLD",
+              "DONE",
+              "CANCELLED"
+            ]
+          }
+        }
+      },
+      "ChecklistItem": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 0
+          },
+          "passed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label"
+        ]
+      },
+      "GarmentProduction": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskResponse"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskEventResponse"
+            }
+          },
+          "trials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrialResponse"
+            }
+          },
+          "alterations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlterationResponse"
+            }
+          },
+          "qualityChecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualityCheckResponse"
+            }
+          },
+          "plannableTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CUTTING",
+                "STITCHING",
+                "EMBROIDERY",
+                "ALTERATION",
+                "FINISHING"
+              ]
+            }
+          }
+        }
+      },
+      "QualityCheckResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "checkNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL"
+            ]
+          },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChecklistItem"
+            }
+          },
+          "defects": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "reviewerName": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TaskEventResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "taskId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "taskType": {
+            "type": "string",
+            "enum": [
+              "CUTTING",
+              "STITCHING",
+              "EMBROIDERY",
+              "ALTERATION",
+              "FINISHING"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "ASSIGNED",
+              "UNASSIGNED",
+              "STATUS_CHANGED",
+              "UPDATED"
+            ]
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "IN_PROGRESS",
+              "ON_HOLD",
+              "DONE",
+              "CANCELLED"
+            ]
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "IN_PROGRESS",
+              "ON_HOLD",
+              "DONE",
+              "CANCELLED"
+            ]
+          },
+          "fromAssigneeName": {
+            "type": "string"
+          },
+          "toAssigneeName": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TrialResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trialNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "COMPLETED",
+              "CANCELLED"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "ALTERATION_NEEDED"
+            ]
+          },
+          "feedback": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "alterationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recordedByName": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancellationReason": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "garment": {
+            "$ref": "#/components/schemas/GarmentRef"
+          }
+        }
+      },
       "UpdateOrderRequest": {
         "type": "object",
         "properties": {
@@ -2651,6 +4231,7 @@
               "RECEIVED",
               "CUTTING",
               "STITCHING",
+              "EMBROIDERY",
               "TRIAL",
               "ALTERATION",
               "QUALITY_CHECK",
@@ -2672,6 +4253,7 @@
                 "RECEIVED",
                 "CUTTING",
                 "STITCHING",
+                "EMBROIDERY",
                 "TRIAL",
                 "ALTERATION",
                 "QUALITY_CHECK",
@@ -3633,6 +5215,42 @@
           "temporaryPassword"
         ]
       },
+      "CreateTaskRequest": {
+        "type": "object",
+        "properties": {
+          "orderItemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "CUTTING",
+              "STITCHING",
+              "EMBROIDERY",
+              "ALTERATION",
+              "FINISHING"
+            ]
+          },
+          "assigneeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "orderItemId",
+          "type"
+        ]
+      },
       "CreateOrderRequest": {
         "type": "object",
         "properties": {
@@ -3806,6 +5424,159 @@
           "method"
         ]
       },
+      "ScheduleTrialRequest": {
+        "type": "object",
+        "properties": {
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "scheduledAt"
+        ]
+      },
+      "AlterationPlan": {
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "assigneeId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TrialResultRequest": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "ALTERATION_NEEDED"
+            ]
+          },
+          "feedback": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "alteration": {
+            "$ref": "#/components/schemas/AlterationPlan"
+          },
+          "retrialAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "CancelTrialRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "QualityCheckRequest": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL"
+            ]
+          },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChecklistItem"
+            },
+            "maxItems": 20,
+            "minItems": 0
+          },
+          "defects": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 0
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "alteration": {
+            "$ref": "#/components/schemas/AlterationPlan"
+          },
+          "itemRowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "result"
+        ]
+      },
+      "CreateAlterationRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "assigneeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemRowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "ReopenRequest": {
         "type": "object",
         "properties": {
@@ -3830,6 +5601,7 @@
               "RECEIVED",
               "CUTTING",
               "STITCHING",
+              "EMBROIDERY",
               "TRIAL",
               "ALTERATION",
               "QUALITY_CHECK",
@@ -4150,6 +5922,33 @@
           }
         }
       },
+      "TaskStatusRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "IN_PROGRESS",
+              "ON_HOLD",
+              "DONE",
+              "CANCELLED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "PageResponseStaffResponse": {
         "type": "object",
         "properties": {
@@ -4205,6 +6004,279 @@
             "items": {
               "$ref": "#/components/schemas/PermissionDef"
             }
+          }
+        }
+      },
+      "WorkloadSummary": {
+        "type": "object",
+        "properties": {
+          "staffId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "onHold": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dueToday": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "completedLast7Days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "averageHoursToComplete": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PageResponseTaskResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "WorkloadDetail": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/WorkloadSummary"
+          },
+          "openTasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskResponse"
+            }
+          },
+          "recentlyCompleted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskResponse"
+            }
+          }
+        }
+      },
+      "JobDetail": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/TaskResponse"
+          },
+          "design": {
+            "$ref": "#/components/schemas/DesignResponse"
+          },
+          "measurementsNotRequired": {
+            "type": "boolean"
+          },
+          "measurement": {
+            "$ref": "#/components/schemas/JobMeasurement"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentResponse"
+            }
+          },
+          "alteration": {
+            "$ref": "#/components/schemas/AlterationResponse"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskEventResponse"
+            }
+          }
+        }
+      },
+      "JobMeasurement": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "CM"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValueResponse"
+            }
+          }
+        }
+      },
+      "Board": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardColumn"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BoardCard": {
+        "type": "object",
+        "properties": {
+          "garment": {
+            "$ref": "#/components/schemas/GarmentRef"
+          },
+          "statusChangedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nextStatuses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "RECEIVED",
+                "CUTTING",
+                "STITCHING",
+                "EMBROIDERY",
+                "TRIAL",
+                "ALTERATION",
+                "QUALITY_CHECK",
+                "READY",
+                "DELIVERED",
+                "CANCELLED"
+              ]
+            }
+          },
+          "itemRowVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "openTasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardTask"
+            }
+          },
+          "nextTrialAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BoardColumn": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "RECEIVED",
+              "CUTTING",
+              "STITCHING",
+              "EMBROIDERY",
+              "TRIAL",
+              "ALTERATION",
+              "QUALITY_CHECK",
+              "READY",
+              "DELIVERED",
+              "CANCELLED"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardCard"
+            }
+          }
+        }
+      },
+      "CardTask": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "CUTTING",
+              "STITCHING",
+              "EMBROIDERY",
+              "ALTERATION",
+              "FINISHING"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "IN_PROGRESS",
+              "ON_HOLD",
+              "DONE",
+              "CANCELLED"
+            ]
+          },
+          "assigneeName": {
+            "type": "string"
           }
         }
       },
@@ -4493,6 +6565,7 @@
               "RECEIVED",
               "CUTTING",
               "STITCHING",
+              "EMBROIDERY",
               "TRIAL",
               "ALTERATION",
               "QUALITY_CHECK",
@@ -4508,6 +6581,7 @@
               "RECEIVED",
               "CUTTING",
               "STITCHING",
+              "EMBROIDERY",
               "TRIAL",
               "ALTERATION",
               "QUALITY_CHECK",
@@ -4608,6 +6682,27 @@
           }
         }
       },
+      "MyWorkKpis": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueToday": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "OrderKpis": {
         "type": "object",
         "properties": {
@@ -4637,6 +6732,37 @@
           },
           "balanceDue": {
             "type": "number"
+          }
+        }
+      },
+      "ProductionKpis": {
+        "type": "object",
+        "properties": {
+          "garmentsByStage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StageCount"
+            }
+          },
+          "openTasks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unassignedTasks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdueTasks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trialsToday": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trialsNext7Days": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -4721,6 +6847,31 @@
           }
         }
       },
+      "StageCount": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "RECEIVED",
+              "CUTTING",
+              "STITCHING",
+              "EMBROIDERY",
+              "TRIAL",
+              "ALTERATION",
+              "QUALITY_CHECK",
+              "READY",
+              "DELIVERED",
+              "CANCELLED"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Summary": {
         "type": "object",
         "properties": {
@@ -4756,6 +6907,12 @@
             "items": {
               "$ref": "#/components/schemas/RecentOrder"
             }
+          },
+          "production": {
+            "$ref": "#/components/schemas/ProductionKpis"
+          },
+          "myWork": {
+            "$ref": "#/components/schemas/MyWorkKpis"
           }
         }
       },

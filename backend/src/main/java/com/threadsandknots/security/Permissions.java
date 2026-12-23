@@ -19,6 +19,9 @@ public final class Permissions {
     public static final String ORDER_MANAGE = "ORDER_MANAGE";
     public static final String ORDER_CANCEL = "ORDER_CANCEL";
     public static final String PRODUCTION_UPDATE = "PRODUCTION_UPDATE";
+    public static final String PRODUCTION_VIEW = "PRODUCTION_VIEW";
+    public static final String PRODUCTION_MANAGE = "PRODUCTION_MANAGE";
+    public static final String PRODUCTION_OWN_WORK = "PRODUCTION_OWN_WORK";
     public static final String PAYMENT_MANAGE = "PAYMENT_MANAGE";
 
     public static final String OWNER_ROLE = "OWNER";

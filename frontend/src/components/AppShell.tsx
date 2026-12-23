@@ -20,7 +20,13 @@ interface NavItem {
 }
 
 const NAV: { group: string; items: NavItem[] }[] = [
-  { group: "Overview", items: [{ href: "/", label: "Dashboard", icon: "dashboard", permission: "DASHBOARD_VIEW" }] },
+  {
+    group: "Overview",
+    items: [
+      { href: "/", label: "Dashboard", icon: "dashboard", permission: "DASHBOARD_VIEW" },
+      { href: "/my-work", label: "My work", icon: "clipboard", permission: "PRODUCTION_OWN_WORK" },
+    ],
+  },
   {
     group: "Customers & sales",
     items: [
@@ -30,7 +36,14 @@ const NAV: { group: string; items: NavItem[] }[] = [
   },
   {
     group: "Design & production",
-    items: [{ href: "/settings/garments", label: "Garment templates", icon: "template", permission: "CATALOGUE_MANAGE" }],
+    items: [
+      { href: "/production", label: "Production board", icon: "board", permission: "PRODUCTION_VIEW" },
+      { href: "/production/tasks", label: "Production tasks", icon: "scissors", permission: "PRODUCTION_VIEW" },
+      { href: "/production/tailors", label: "Tailors & workload", icon: "staff", permission: "PRODUCTION_VIEW" },
+      { href: "/production/trials", label: "Trials", icon: "calendar", permission: "PRODUCTION_VIEW" },
+      { href: "/settings/garments", label: "Garment templates", icon: "template", permission: "CATALOGUE_MANAGE" },
+      { href: "/settings/production", label: "Production stages", icon: "template", permission: "CATALOGUE_MANAGE" },
+    ],
   },
   {
     group: "Administration",
@@ -42,12 +55,20 @@ const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
-function isActive(pathname: string, href: string) {
+function matches(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** The nav entry for the page: the longest matching link, so /production/tasks doesn't also highlight /production. */
+function activeHref(pathname: string) {
+  return NAV.flatMap((g) => g.items.map((i) => i.href))
+    .filter((href) => matches(pathname, href))
+    .sort((a, b) => b.length - a.length)[0];
 }
 
 function NavLinks({ me, collapsed, onNavigate }: { me: Me; collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const current = activeHref(pathname);
   return (
     <nav aria-label="Main navigation" className="flex-1 overflow-y-auto px-3 py-4">
       {NAV.map((group) => {
@@ -58,7 +79,7 @@ function NavLinks({ me, collapsed, onNavigate }: { me: Me; collapsed: boolean; o
             {!collapsed && <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-wine-100/90">{group.group}</p>}
             <ul className="space-y-0.5">
               {items.map((item) => {
-                const active = isActive(pathname, item.href);
+                const active = item.href === current;
                 return (
                   <li key={item.href}>
                     <Link

@@ -22,10 +22,17 @@ public final class OrderRules {
 
     private static final Map<ItemStatus, Set<ItemStatus>> TRANSITIONS = new EnumMap<>(ItemStatus.class);
 
+    /** Stages that can be switched off in production settings. */
+    public static final Set<ItemStatus> OPTIONAL_STAGES = EnumSet.of(ItemStatus.EMBROIDERY, ItemStatus.TRIAL);
+
     static {
         TRANSITIONS.put(ItemStatus.RECEIVED, EnumSet.of(ItemStatus.CUTTING));
-        TRANSITIONS.put(ItemStatus.CUTTING, EnumSet.of(ItemStatus.STITCHING));
-        TRANSITIONS.put(ItemStatus.STITCHING, EnumSet.of(ItemStatus.TRIAL, ItemStatus.QUALITY_CHECK));
+        // Embroidery / external work can happen on cut panels or on the stitched garment.
+        TRANSITIONS.put(ItemStatus.CUTTING, EnumSet.of(ItemStatus.STITCHING, ItemStatus.EMBROIDERY));
+        TRANSITIONS.put(ItemStatus.STITCHING, EnumSet.of(ItemStatus.EMBROIDERY, ItemStatus.TRIAL,
+                ItemStatus.QUALITY_CHECK));
+        TRANSITIONS.put(ItemStatus.EMBROIDERY, EnumSet.of(ItemStatus.STITCHING, ItemStatus.TRIAL,
+                ItemStatus.QUALITY_CHECK));
         TRANSITIONS.put(ItemStatus.TRIAL, EnumSet.of(ItemStatus.ALTERATION, ItemStatus.QUALITY_CHECK));
         TRANSITIONS.put(ItemStatus.ALTERATION, EnumSet.of(ItemStatus.TRIAL, ItemStatus.QUALITY_CHECK));
         TRANSITIONS.put(ItemStatus.QUALITY_CHECK, EnumSet.of(ItemStatus.READY, ItemStatus.ALTERATION));
@@ -37,11 +44,22 @@ public final class OrderRules {
 
     /** Statuses a garment may move to next, in lifecycle order. */
     public static List<ItemStatus> nextStatuses(ItemStatus from) {
-        return List.copyOf(TRANSITIONS.getOrDefault(from, EnumSet.noneOf(ItemStatus.class)));
+        return nextStatuses(from, Set.of());
+    }
+
+    /** Next statuses, leaving out optional stages that are switched off. */
+    public static List<ItemStatus> nextStatuses(ItemStatus from, Set<ItemStatus> disabled) {
+        return TRANSITIONS.getOrDefault(from, EnumSet.noneOf(ItemStatus.class)).stream()
+                .filter(s -> !disabled.contains(s)).toList();
     }
 
     public static boolean canMove(ItemStatus from, ItemStatus to) {
         return TRANSITIONS.getOrDefault(from, Set.of()).contains(to);
+    }
+
+    /** Garment is confirmed and still being made or waiting for delivery. */
+    public static boolean inProduction(ItemStatus status) {
+        return status.ordinal() >= ItemStatus.RECEIVED.ordinal() && status.ordinal() <= ItemStatus.READY.ordinal();
     }
 
     /** Measurements may be replaced only before cutting starts. */

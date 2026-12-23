@@ -13,7 +13,7 @@ deployment for Phase 1 of the Threads & Knots Boutique Management System.
 - [Deployment](#deployment)
 - [Troubleshooting](#troubleshooting)
 
-Related: [database.md](./database.md) (ERD and migrations), [openapi.json](./openapi.json) (API contract),
+Related: [database.md](./database.md) (ERD and migrations), [tester-guide.md](./tester-guide.md) (manual test cases), [openapi.json](./openapi.json) (API contract),
 [english-only.md](./english-only.md) (English-only conversion record).
 
 ## Running the application step by step
@@ -166,6 +166,12 @@ Use this checklist to confirm everything works end to end:
     values and offers **Use version N**.
 12. Move a garment through **Start cutting → … → Mark ready**, **Record payment** for the balance, and print the
     **Receipt** and **Job card**. Also try **Save as draft**, **Cancel order** and **Reopen order**.
+13. **Production**: add a staff member with the Tailor role. On a confirmed garment's page, **Add task** (cutting,
+    assigned to the tailor). Sign in as the tailor in a private window: **My work** shows only that job, with the
+    design and measurements but no prices. **Start work** moves the garment to Cutting; **Mark done** finishes it.
+14. As the owner, open **Production board**, move the garment on, then on the garment page **Send for trial**,
+    **Schedule trial**, **Record result** and **Record quality check**. Check **Tailors & workload**, **Trials** and
+    **Production stages** (switch on Embroidery / external work).
 
 ### Step 7 – Run the tests (terminal 3)
 
@@ -174,7 +180,7 @@ Use this checklist to confirm everything works end to end:
 $env:TNK_TEST_DB_URL      = 'jdbc:postgresql://127.0.0.1:5432/threads_knots_test'
 $env:TNK_TEST_DB_USER     = 'threads_knots'
 $env:TNK_TEST_DB_PASSWORD = 'choose-a-strong-password'
-mvn -f backend\pom.xml test                       # expect: Tests run: 41, Failures: 0 … BUILD SUCCESS
+mvn -f backend\pom.xml test                       # expect: Tests run: 50, Failures: 0 … BUILD SUCCESS
 
 # Frontend static checks and production build
 cd frontend
@@ -186,7 +192,7 @@ npm run build
 npx playwright install chromium                   # first time only
 $env:E2E_EMAIL    = 'owner@example.com'
 $env:E2E_PASSWORD = '<the owner password you chose in step 5>'
-npm run test:e2e                                  # expect: 11 passed
+npm run test:e2e                                  # expect: 12 passed
 ```
 
 Without the `TNK_TEST_DB_*` variables, `mvn test` runs only the unit tests and skips the API integration tests.
@@ -222,13 +228,15 @@ Browser ──HTTPS──> Next.js (frontend, :3000) ──/api/v1/* rewrite─�
 | `customer` | Customers, addresses, mobile matching, activity |
 | `catalogue` | Garment types and revisioned measurement templates |
 | `measurement` | Profiles, immutable versions, validation, unit conversion, comparison |
-| `order` | Orders, garments, design details, measurement snapshots, status lifecycle (`OrderRules`), payments, attachments, order numbers |
+| `order` | Orders, garments, design details, measurement snapshots, status lifecycle (`OrderRules`), payments, attachments, order numbers. `ProductionGate` lets the production module take part in every garment status change |
+| `production` | Production stages, tasks and assignment history (`TaskService`), trials, alterations and quality checks (`GarmentProductionService`), board, workloads and tailor workspace (`ProductionQueryService`), task rules (`ProductionRules`) and the status-change rules (`ProductionGuard`) |
 | `audit` | Append-only audit events |
 | `dashboard` | KPIs and recent activity |
 | `common` | RFC 7807 problem responses, exceptions, paging and normalisation helpers |
 
-The database schema is in `backend/src/main/resources/db/migration`: `V1__foundation.sql` (the English-only baseline)
-and `V2__orders.sql` (orders and design). Never edit an applied migration; add `V3__…` and so on. Databases created
+The database schema is in `backend/src/main/resources/db/migration`: `V1__foundation.sql` (the English-only baseline),
+`V2__orders.sql` (orders and design) and `V3__production.sql` (production). Never edit an applied migration; add
+`V4__…` and so on. Databases created
 with earlier migration files need a one-time Flyway history realignment (see
 [database.md](./database.md#databases-created-with-earlier-migration-files)).
 
@@ -237,10 +245,10 @@ with earlier migration files need a one-time Flyway history realignment (see
 | Path | Contents |
 |---|---|
 | `app/login`, `app/change-password` | Public auth screens |
-| `app/page.tsx`, `app/{customers,orders,measurements,settings,admin,account}/…` | Signed-in screens (dashboard, customers, orders, measurements, settings/garments, admin: staff, roles, audit; my account), shown inside the app shell by `AuthGate` |
+| `app/page.tsx`, `app/{customers,orders,production,my-work,measurements,settings,admin,account}/…` | Signed-in screens (dashboard, customers, orders, production board/tasks/tailors/trials, tailor workspace, measurements, settings/garments and settings/production, admin: staff, roles, audit; my account), shown inside the app shell by `AuthGate` |
 | `components/AuthGate.tsx` | Session check, public-route list and app shell selection for every page |
 | `components/ui` | Design-system primitives (Button, fields, Dialog, Card, Badge, Tabs, Toaster, Icon…) |
-| `components/` | App shell and feature components (customers, measurements, orders) |
+| `components/` | App shell and feature components (customers, measurements, orders, production) |
 | `lib/api.ts` | RTK Query endpoints; `lib/types.ts` API types |
 | `lib/labels.ts` | Display labels for API enums and codes (sources, channels, roles, permissions, audit actions…) |
 | `lib/errors.ts` | Maps problem `code` and field-error codes to user-facing messages |
@@ -288,7 +296,8 @@ messages are always English.
 | Dashboard | `GET /dashboard/summary` | `DASHBOARD_VIEW` |
 | Customers | `GET /customers?q&status&source&sort&page&size`, `GET /customers/mobile-matches?mobile`, `GET /customers/{id}`, `GET /customers/{id}/activity` | `CUSTOMER_VIEW` |
 | | `POST /customers`, `PUT /customers/{id}`, `POST /customers/{id}/deactivate`, `POST /customers/{id}/reactivate`, `POST/PUT/DELETE /customers/{id}/addresses[/{addressId}]` | `CUSTOMER_MANAGE` |
-| Garment types | `GET /garment-types`, `GET /garment-types/{id}/template` | `MEASUREMENT_VIEW`, `CATALOGUE_MANAGE` or `ORDER_VIEW` |
+| Garment types | `GET /garment-types` | `MEASUREMENT_VIEW`, `CATALOGUE_MANAGE`, `ORDER_VIEW` or `PRODUCTION_VIEW` |
+| | `GET /garment-types/{id}/template` | `MEASUREMENT_VIEW`, `CATALOGUE_MANAGE`, `ORDER_VIEW` or `PRODUCTION_OWN_WORK` |
 | | `POST /garment-types`, `PUT /garment-types/{id}`, `PUT /garment-types/{id}/template` | `CATALOGUE_MANAGE` |
 | Measurements | `GET /customers/{id}/measurement-profiles`, `GET /measurement-profiles/{id}`, `GET /measurement-profiles/{id}/versions/{no}`, `GET /measurement-profiles/{id}/compare?from&to` | `MEASUREMENT_VIEW` |
 | | `POST /customers/{id}/measurement-profiles`, `PUT /measurement-profiles/{id}`, `POST /measurement-profiles/{id}/versions` | `MEASUREMENT_MANAGE` |
@@ -303,6 +312,14 @@ messages are always English.
 | | `POST /orders/{id}/cancel`, `POST /orders/{id}/reopen`, `POST /orders/{id}/items/{itemId}/cancel` | `ORDER_CANCEL` |
 | | `POST /orders/{id}/items/{itemId}/status` | `PRODUCTION_UPDATE` |
 | | `POST /orders/{id}/payments`, and `advancePayment` on create/confirm | `PAYMENT_MANAGE` |
+| Production | `GET /production/board?garmentTypeId&priority&assigneeId&overdue&dueBy&q`, `GET /production/tasks?status&type&assigneeId&unassigned&overdue&itemId&page&size` (`status` may be `OPEN` or `ALL`), `GET /production/trials?from&to&status`, `GET /orders/{id}/items/{itemId}/production` | `PRODUCTION_VIEW` |
+| | `GET /production/workload` | `PRODUCTION_VIEW` or `PRODUCTION_MANAGE` |
+| | `GET /production/tailors/{id}/workload` | `PRODUCTION_VIEW`, or `PRODUCTION_OWN_WORK` for your own |
+| | `POST /production/tasks`, `PUT /production/tasks/{id}`, `PUT /production/tasks/{id}/assign`, `POST/PUT /orders/{id}/items/{itemId}/trials[/{trialId}]`, `POST …/trials/{trialId}/cancel`, `POST …/trials/{trialId}/result`, `POST /orders/{id}/items/{itemId}/alterations`, `POST /orders/{id}/items/{itemId}/quality-checks` | `PRODUCTION_MANAGE` |
+| | `PATCH /production/tasks/{id}/status` | `PRODUCTION_MANAGE` (any task), or `PRODUCTION_OWN_WORK` (own tasks; can't cancel) |
+| | `GET /production/my-work?view=OPEN\|TODAY\|OVERDUE\|COMPLETED`, `GET /production/my-work/tasks/{taskId}`, `GET /production/my-work/tasks/{taskId}/attachments/{attachmentId}/content` | `PRODUCTION_OWN_WORK` (own tasks only) |
+| | `GET /production/stages` | authenticated |
+| | `PUT /production/stages/{code}` (optional stages only) | `CATALOGUE_MANAGE` |
 
 Order rules enforced by the server:
 - Prices, discounts, totals and balances are calculated server-side; client totals are never accepted.
@@ -314,6 +331,28 @@ Order rules enforced by the server:
   are protected by database triggers.
 - Payments can't exceed the balance (`PAYMENT_EXCEEDS_BALANCE`), and totals can't drop below the amount paid
   (`TOTAL_BELOW_PAID`).
+
+Production rules enforced by the server:
+- Garments can't enter a switched-off optional stage (`STAGE_DISABLED`). Embroidery / external work is off by default.
+- One open task of each type per garment (`TASK_ALREADY_OPEN`). Work can be planned only while it can still happen
+  (cutting, stitching and embroidery until the garment has passed that stage; alteration once the garment is in
+  trial, alteration, quality check or ready; finishing until quality check), otherwise `TASK_OUT_OF_SEQUENCE`. Tasks
+  need a tailor to start (`TASK_UNASSIGNED`), and work can start only when the garment is in that stage or may move
+  into it next (`TASK_OUT_OF_SEQUENCE`). Starting a task moves the garment into its stage.
+- A garment can't leave Cutting, Stitching, Embroidery or Alteration while that stage's task is open, and can't be
+  marked Ready or Delivered while any of its tasks is open (`TASK_OPEN`).
+- A plain status move out of Trial records the booked trial's outcome (approved, or alteration needed) with the note
+  as feedback; booked trials are cancelled when a garment is marked Ready or Delivered without them.
+- Holding or cancelling a task needs a note; only production managers can cancel. Task history, quality checks and
+  status history are append-only (database triggers).
+- Every move out of Quality check records an inspection (a plain status change records a minimal one); every stay
+  in Alteration has one alteration record, closed when the garment moves on.
+- Trial results need the garment in Trial (`TRIAL_NOT_IN_PROGRESS`); a quality check needs it in Quality check
+  (`QC_NOT_IN_PROGRESS`), and a pass needs every checklist item ticked (`QC_CHECKLIST_FAILED`).
+- Cancelling a garment cancels its open tasks, scheduled trials and open alteration. Tasks of cancelled orders are
+  hidden from boards and workloads and come back if the order is reopened.
+- Tailors see only tasks assigned to them, with customer codes instead of names (unless their role has
+  `CUSTOMER_VIEW`) and no prices; other tasks return `404 TASK_NOT_FOUND`.
 
 ### Errors
 
@@ -351,10 +390,14 @@ Login re-checks under a row lock that the password and session version haven't c
 | ORDER_VIEW, ORDER_MANAGE | ✓ | ✓ | ✓ | |
 | ORDER_CANCEL | ✓ | ✓ | | |
 | PRODUCTION_UPDATE | ✓ | ✓ | ✓ | |
+| PRODUCTION_VIEW, PRODUCTION_MANAGE | ✓ | ✓ | ✓ | |
+| PRODUCTION_OWN_WORK | ✓ | | | ✓ |
 | PAYMENT_MANAGE | ✓ | ✓ | | |
 | STAFF_MANAGE, ROLE_MANAGE, AUDIT_VIEW (owner only) | ✓ | | | |
 
-Tailors get assigned work in Phase 3; until then they have no order access.
+Tailors see only **My work**: the tasks assigned to them, with the garment's design, measurement snapshot and
+reference photos. Staff whose role has `PRODUCTION_OWN_WORK` appear in the tailor pickers and workload lists, so the
+Owner can also take tailoring work.
 
 The Owner can grant `CATALOGUE_MANAGE` and the view permissions to other roles from **Roles & permissions**.
 Changes apply on the staff member's next request.
@@ -410,7 +453,7 @@ npm run test:e2e
 `E2E_BASE_URL` overrides the default `http://127.0.0.1:3000`. The suite creates real customers, staff and garment
 types, so run it against a development or disposable database only.
 
-The suite (`frontend/e2e/phase1.spec.ts`) covers:
+The suites (`frontend/e2e/phase1.spec.ts`, `orders.spec.ts`, `production.spec.ts`) cover:
 
 | Test | What it proves |
 |---|---|
@@ -423,6 +466,8 @@ The suite (`frontend/e2e/phase1.spec.ts`) covers:
 | Staff and RBAC | Create a Designer, forced password change, restricted menus and pages, deactivation revokes the live session, audit entry |
 | Restricted links | A Tailor opening customer or measurement URLs sees an access panel, not an error |
 | English-only UI | `<html lang="en">` and no language switch anywhere |
+| Orders | Reused and order-only snapshots survive profile changes; garment lifecycle, payments, receipt, job card; draft → confirm → cancel → reopen |
+| Production | Assign cutting to a tailor; the tailor's My work shows only that job (no customer name or prices); starting work moves the garment; board move; trial booked and approved; quality check marks the garment ready; production events on the order history |
 
 ## Deployment
 
@@ -473,6 +518,8 @@ and keep `TNK_SECURE_COOKIES=true`.
 | API calls return 404 or 502 in production | `TNK_BACKEND_URL` was wrong at **build** time; rebuild the frontend |
 | "Email or password is incorrect" for the owner | `TNK_OWNER_EMAIL` / `TNK_OWNER_PASSWORD` only create an account when **no staff exist**; on an existing database they're ignored. Sign in with the existing owner, or check `SELECT email FROM staff_users WHERE role_code = 'OWNER';` |
 | Orders menu missing after upgrading | The `V2__orders` migration adds the order permissions when the new backend starts. Restart the backend from `bms\backend`, then sign out and in again |
+| Production menus or My work missing after upgrading | The `V3__production` migration adds the production permissions. Restart the backend, then sign out and in again. If a role's permissions were customised, tick the production permissions in **Roles & permissions** |
+| "Finish or cancel the open … task" when moving a garment | The stage's task is still open. Mark it done (or cancel it) under **Production tasks** on the garment page, then move the garment |
 | Uploads fail with a server error | `TNK_ATTACHMENTS_DIR` must be writable by the backend process (in Docker it's the `attachments` volume) |
 | `mvn` or `npm` can't find `pom.xml` / `package.json` | Since the move into `bms`, run commands from `C:\TnK_CODEBASE\bms` (the repository root) |
 | With `npm run dev`, nothing happens on **Sign in** (the URL becomes `/login?`) | The page was opened as `http://127.0.0.1:3000`, and the Next.js 16 dev server blocks its scripts for origins other than `localhost`. Open <http://localhost:3000> instead (production builds aren't affected) |

@@ -8,6 +8,7 @@ import { Card, EmptyState, ErrorState, LoadingState, PageHeader } from "@/compon
 import { LinkButton } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { OrderStatusBadge } from "@/components/orders/StatusBadges";
+import { ITEM_STATUS_LABELS } from "@/lib/labels";
 
 function Kpi({ icon, label, value, href }: { icon: IconName; label: string; value: string; href?: string }) {
   const body = (
@@ -71,6 +72,14 @@ export default function DashboardPage() {
         </Card>
       ) : (
         <div className="space-y-6">
+          {data.myWork && (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <Kpi icon="clipboard" label="My open work" value={formatNumber(data.myWork.open)} href="/my-work" />
+              <Kpi icon="play" label="In progress" value={formatNumber(data.myWork.inProgress)} href="/my-work" />
+              <Kpi icon="history" label="Due today" value={formatNumber(data.myWork.dueToday)} href="/my-work" />
+              <Kpi icon="alert" label="Overdue" value={formatNumber(data.myWork.overdue)} href="/my-work" />
+            </div>
+          )}
           {data.orders && (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <Kpi icon="orders" label="Open orders" value={formatNumber(data.orders.activeOrders)} href="/orders?status=OPEN" />
@@ -101,6 +110,34 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
+            {data.production && (
+              <Card title="Production by stage" actions={<Link href="/production" className="text-sm font-medium text-wine-700 hover:underline">Open board</Link>}>
+                <div className="space-y-2 px-5 py-4" data-testid="production-by-stage">
+                  {data.production.garmentsByStage.map((s) => {
+                    const max = Math.max(1, ...data.production!.garmentsByStage.map((x) => x.count));
+                    return (
+                      <div key={s.stage} className="flex items-center gap-3 text-sm">
+                        <span className="w-44 shrink-0 text-charcoal-600">{ITEM_STATUS_LABELS[s.stage]}</span>
+                        <span className="h-2 flex-1 overflow-hidden rounded-full bg-champagne-100">
+                          <span className="block h-full rounded-full bg-wine-500" style={{ width: `${(s.count / max) * 100}%` }} />
+                        </span>
+                        <span className="w-8 text-right tabular-nums text-charcoal-800">{s.count}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-champagne-100 px-5 py-3 text-sm text-charcoal-600">
+                  <Link href="/production/tasks" className="hover:underline">{`${data.production.openTasks} open task(s)`}</Link>
+                  {data.production.unassignedTasks > 0 && (
+                    <Link href="/production/tasks?tailor=none" className="text-wine-700 hover:underline">{`${data.production.unassignedTasks} not assigned`}</Link>
+                  )}
+                  {data.production.overdueTasks > 0 && (
+                    <Link href="/production/tasks?overdue=true" className="text-danger-700 hover:underline">{`${data.production.overdueTasks} overdue`}</Link>
+                  )}
+                  <Link href="/production/trials" className="hover:underline">{`${data.production.trialsToday} trial(s) today, ${data.production.trialsNext7Days} this week`}</Link>
+                </p>
+              </Card>
+            )}
             {data.recentOrders && (
               <Card title="Recent orders" actions={<Link href="/orders" className="text-sm font-medium text-wine-700 hover:underline">View all</Link>}>
                 {data.recentOrders.length === 0 ? (

@@ -13,7 +13,10 @@ export type Permission =
   | "ORDER_MANAGE"
   | "ORDER_CANCEL"
   | "PRODUCTION_UPDATE"
-  | "PAYMENT_MANAGE";
+  | "PAYMENT_MANAGE"
+  | "PRODUCTION_VIEW"
+  | "PRODUCTION_MANAGE"
+  | "PRODUCTION_OWN_WORK";
 
 export type RoleCode = "OWNER" | "MANAGER" | "DESIGNER" | "TAILOR" | (string & {});
 
@@ -327,6 +330,17 @@ export interface DashboardSummary {
     promisedDate?: string;
     createdAt: string;
   }[];
+  /** Present for users who may see production. */
+  production?: {
+    garmentsByStage: { stage: ItemStatus; count: number }[];
+    openTasks: number;
+    unassignedTasks: number;
+    overdueTasks: number;
+    trialsToday: number;
+    trialsNext7Days: number;
+  };
+  /** Present for users who take tailoring work. */
+  myWork?: { open: number; inProgress: number; dueToday: number; overdue: number };
 }
 
 // ---- Orders ----
@@ -339,6 +353,7 @@ export type ItemStatus =
   | "RECEIVED"
   | "CUTTING"
   | "STITCHING"
+  | "EMBROIDERY"
   | "TRIAL"
   | "ALTERATION"
   | "QUALITY_CHECK"
@@ -565,4 +580,210 @@ export interface OrderListParams {
   page?: number;
   size?: number;
   sort?: string;
+}
+
+// ---- Production ----
+
+export type TaskType = "CUTTING" | "STITCHING" | "EMBROIDERY" | "ALTERATION" | "FINISHING";
+export type TaskStatus = "PENDING" | "IN_PROGRESS" | "ON_HOLD" | "DONE" | "CANCELLED";
+export type TaskEventType = "CREATED" | "ASSIGNED" | "UNASSIGNED" | "STATUS_CHANGED" | "UPDATED";
+export type TrialStatus = "SCHEDULED" | "COMPLETED" | "CANCELLED";
+export type TrialOutcome = "APPROVED" | "ALTERATION_NEEDED";
+export type AlterationSource = "TRIAL" | "QUALITY_CHECK" | "REQUEST";
+export type AlterationStatus = "OPEN" | "DONE" | "CANCELLED";
+export type QcResult = "PASS" | "FAIL";
+export type WorkView = "OPEN" | "TODAY" | "OVERDUE" | "COMPLETED";
+
+export interface GarmentRef {
+  orderId: number;
+  orderNumber: string;
+  itemId: number;
+  garmentCode: string;
+  garmentTypeId: number;
+  garmentTypeName: string;
+  quantity: number;
+  status: ItemStatus;
+  dueDate?: string;
+  priority: OrderPriority;
+  overdue: boolean;
+  customerId: number;
+  customerCode: string;
+  /** Only for users who may see customers. */
+  customerName?: string;
+}
+
+export interface ProductionTask {
+  id: number;
+  type: TaskType;
+  status: TaskStatus;
+  assigneeId?: number;
+  assigneeName?: string;
+  assignedAt?: string;
+  dueDate?: string;
+  overdue: boolean;
+  instructions?: string;
+  alterationId?: number;
+  startedAt?: string;
+  completedAt?: string;
+  createdByName: string;
+  createdAt: string;
+  nextStatuses: TaskStatus[];
+  rowVersion: number;
+  garment: GarmentRef;
+}
+
+export interface TaskEvent {
+  id: number;
+  taskId: number;
+  taskType: TaskType;
+  type: TaskEventType;
+  fromStatus?: TaskStatus;
+  toStatus?: TaskStatus;
+  fromAssigneeName?: string;
+  toAssigneeName?: string;
+  note?: string;
+  actorName: string;
+  occurredAt: string;
+}
+
+export interface Trial {
+  id: number;
+  trialNo: number;
+  scheduledAt: string;
+  status: TrialStatus;
+  outcome?: TrialOutcome;
+  feedback?: string;
+  notes?: string;
+  alterationId?: number;
+  recordedByName?: string;
+  recordedAt?: string;
+  cancellationReason?: string;
+  createdByName: string;
+  createdAt: string;
+  rowVersion: number;
+  garment: GarmentRef;
+}
+
+export interface Alteration {
+  id: number;
+  alterationNo: number;
+  source: AlterationSource;
+  trialId?: number;
+  qualityCheckId?: number;
+  reason: string;
+  instructions?: string;
+  dueDate?: string;
+  status: AlterationStatus;
+  createdByName: string;
+  createdAt: string;
+  closedAt?: string;
+  closedByName?: string;
+  taskId?: number;
+  assigneeName?: string;
+  taskStatus?: TaskStatus;
+}
+
+export interface ChecklistItem {
+  label: string;
+  passed: boolean;
+}
+
+export interface QualityCheck {
+  id: number;
+  checkNo: number;
+  result: QcResult;
+  checklist: ChecklistItem[];
+  defects?: string;
+  notes?: string;
+  reviewerName: string;
+  checkedAt: string;
+}
+
+export interface GarmentProduction {
+  tasks: ProductionTask[];
+  events: TaskEvent[];
+  trials: Trial[];
+  alterations: Alteration[];
+  qualityChecks: QualityCheck[];
+  plannableTypes: TaskType[];
+}
+
+export interface ProductionStage {
+  code: ItemStatus;
+  optional: boolean;
+  enabled: boolean;
+  displayOrder: number;
+  updatedAt: string;
+  rowVersion: number;
+}
+
+export interface BoardCard {
+  garment: GarmentRef;
+  statusChangedAt?: string;
+  nextStatuses: ItemStatus[];
+  itemRowVersion: number;
+  openTasks: { id: number; type: TaskType; status: TaskStatus; assigneeName?: string }[];
+  nextTrialAt?: string;
+}
+
+export interface ProductionBoard {
+  columns: { stage: ItemStatus; count: number; cards: BoardCard[] }[];
+  total: number;
+  truncated: boolean;
+}
+
+export interface BoardParams {
+  garmentTypeId?: number;
+  priority?: OrderPriority | "";
+  assigneeId?: number;
+  overdue?: boolean;
+  dueBy?: string;
+  q?: string;
+}
+
+export interface TaskListParams {
+  status?: TaskStatus | "OPEN" | "ALL" | "";
+  type?: TaskType | "";
+  assigneeId?: number;
+  unassigned?: boolean;
+  overdue?: boolean;
+  itemId?: number;
+  page?: number;
+  size?: number;
+}
+
+export interface Workload {
+  staffId: number;
+  fullName: string;
+  role: RoleCode;
+  open: number;
+  pending: number;
+  inProgress: number;
+  onHold: number;
+  overdue: number;
+  dueToday: number;
+  completedLast7Days: number;
+  averageHoursToComplete?: number;
+}
+
+export interface WorkloadDetail {
+  summary: Workload;
+  openTasks: ProductionTask[];
+  recentlyCompleted: ProductionTask[];
+}
+
+export interface JobDetail {
+  task: ProductionTask;
+  design: Design;
+  measurementsNotRequired: boolean;
+  measurement?: { unit: LengthUnit; notes?: string; values: MeasurementValue[] };
+  references: OrderAttachment[];
+  alteration?: Alteration;
+  history: TaskEvent[];
+}
+
+export interface AlterationPlan {
+  instructions?: string;
+  dueDate?: string;
+  assigneeId?: number;
 }

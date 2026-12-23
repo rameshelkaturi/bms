@@ -1,4 +1,6 @@
 import type {
+  AlterationSource,
+  AlterationStatus,
   ContactChannel,
   CustomerSource,
   DataType,
@@ -10,6 +12,12 @@ import type {
   PaymentStatus,
   PaymentType,
   Permission,
+  QcResult,
+  TaskEventType,
+  TaskStatus,
+  TaskType,
+  TrialOutcome,
+  TrialStatus,
 } from "./types";
 
 /** Display labels for API enum values and codes. */
@@ -84,6 +92,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   ORDER_CANCEL: "Cancel & reopen orders",
   PRODUCTION_UPDATE: "Update garment status",
   PAYMENT_MANAGE: "Record payments",
+  PRODUCTION_VIEW: "View production board & workloads",
+  PRODUCTION_MANAGE: "Plan production: tasks, trials, alterations, quality checks",
+  PRODUCTION_OWN_WORK: "Take tailoring work (My work)",
 };
 
 export const ENTITY_LABELS: Record<string, string> = {
@@ -93,6 +104,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   ORDER: "Order",
   GARMENT_TYPE: "Garment type",
   MEASUREMENT_TEMPLATE: "Measurement template",
+  PRODUCTION_STAGE: "Production stage",
   STAFF: "Staff",
   ROLE: "Role",
 };
@@ -134,6 +146,17 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   ORDER_ATTACHMENT_ADDED: "File attached",
   ORDER_ATTACHMENT_REMOVED: "File removed",
   PAYMENT_RECORDED: "Payment recorded",
+  PRODUCTION_TASK_CREATED: "Production task created",
+  PRODUCTION_TASK_UPDATED: "Production task updated",
+  PRODUCTION_TASK_ASSIGNED: "Production task assigned",
+  PRODUCTION_TASK_STATUS_CHANGED: "Production task updated",
+  TRIAL_SCHEDULED: "Trial scheduled",
+  TRIAL_RESCHEDULED: "Trial rescheduled",
+  TRIAL_CANCELLED: "Trial cancelled",
+  TRIAL_RESULT_RECORDED: "Trial result recorded",
+  ALTERATION_CREATED: "Alteration requested",
+  QUALITY_CHECK_RECORDED: "Quality check recorded",
+  PRODUCTION_STAGE_UPDATED: "Production stage changed",
 };
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
@@ -150,6 +173,7 @@ export const ITEM_STATUS_LABELS: Record<ItemStatus, string> = {
   RECEIVED: "Received",
   CUTTING: "Cutting",
   STITCHING: "Stitching",
+  EMBROIDERY: "Embroidery / external work",
   TRIAL: "Trial",
   ALTERATION: "Alteration",
   QUALITY_CHECK: "Quality check",
@@ -162,6 +186,7 @@ export const ITEM_STATUS_LABELS: Record<ItemStatus, string> = {
 export const ITEM_ACTION_LABELS: Partial<Record<ItemStatus, string>> = {
   CUTTING: "Start cutting",
   STITCHING: "Start stitching",
+  EMBROIDERY: "Send for embroidery",
   TRIAL: "Send for trial",
   ALTERATION: "Needs alteration",
   QUALITY_CHECK: "Quality check",
@@ -209,3 +234,75 @@ export const DESIGN_FIELD_LABELS = {
   embellishment: "Embellishment",
   instructions: "Instructions",
 } as const;
+
+// ---- Production ----
+
+export const TASK_TYPE_LABELS: Record<TaskType, string> = {
+  CUTTING: "Cutting",
+  STITCHING: "Stitching",
+  EMBROIDERY: "Embroidery / external work",
+  ALTERATION: "Alteration",
+  FINISHING: "Finishing",
+};
+
+export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+  PENDING: "Not started",
+  IN_PROGRESS: "In progress",
+  ON_HOLD: "On hold",
+  DONE: "Done",
+  CANCELLED: "Cancelled",
+};
+
+/** Verb shown on buttons that move a task to the status. */
+export const TASK_ACTION_LABELS: Record<TaskStatus, string> = {
+  PENDING: "Not started",
+  IN_PROGRESS: "Start work",
+  ON_HOLD: "Put on hold",
+  DONE: "Mark done",
+  CANCELLED: "Cancel task",
+};
+
+export const TASK_EVENT_LABELS: Record<TaskEventType, string> = {
+  CREATED: "Created",
+  ASSIGNED: "Assigned",
+  UNASSIGNED: "Unassigned",
+  STATUS_CHANGED: "Status changed",
+  UPDATED: "Updated",
+};
+
+export const TRIAL_STATUS_LABELS: Record<TrialStatus, string> = {
+  SCHEDULED: "Scheduled",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+};
+
+export const TRIAL_OUTCOME_LABELS: Record<TrialOutcome, string> = {
+  APPROVED: "Approved by customer",
+  ALTERATION_NEEDED: "Alteration needed",
+};
+
+export const ALTERATION_SOURCE_LABELS: Record<AlterationSource, string> = {
+  TRIAL: "From trial",
+  QUALITY_CHECK: "From quality check",
+  REQUEST: "Requested",
+};
+
+export const ALTERATION_STATUS_LABELS: Record<AlterationStatus, string> = {
+  OPEN: "Open",
+  DONE: "Done",
+  CANCELLED: "Cancelled",
+};
+
+export const QC_RESULT_LABELS: Record<QcResult, string> = {
+  PASS: "Passed",
+  FAIL: "Failed",
+};
+
+/** Default inspection checklist; the reviewer can untick items or add notes. */
+export const DEFAULT_QC_CHECKLIST = [
+  "Measurements match the job card",
+  "Design details as ordered",
+  "Seams, hems and finishing are neat",
+  "No loose threads, stains or marks",
+  "Pressed and ready to hand over",
+];

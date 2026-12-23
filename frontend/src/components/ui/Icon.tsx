@@ -31,6 +31,11 @@ const paths = {
   upload: "M12 16V4m0 0-4 4m4-4 4 4M4 16v4h16v-4",
   paperclip: "m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7",
   rupee: "M6 4h12M6 9h12M9 4c6 0 6 10 0 10H6l9 7",
+  board: "M4 4h4v16H4V4Zm6 0h4v10h-4V4Zm6 0h4v13h-4V4Z",
+  calendar: "M7 3v3m10-3v3M4 9h16M5 5h14v15H5V5Z",
+  clipboard: "M9 3h6v3H9V3ZM7 4.5H5V21h14V4.5h-2M8 11h8M8 15h5",
+  play: "M7 4v16l13-8L7 4Z",
+  pause: "M8 5v14M16 5v14",
 } as const;
 
 export type IconName = keyof typeof paths;

@@ -162,7 +162,7 @@ public final class OrderDtos {
 
     public record DesignResponse(String style, String fabric, String colour, String neckline, String sleeve,
                                  String lining, String embellishment, String instructions) {
-        static DesignResponse from(OrderItem i) {
+        public static DesignResponse from(OrderItem i) {
             return new DesignResponse(i.getStyle(), i.getFabric(), i.getColour(), i.getNeckline(), i.getSleeve(),
                     i.getLining(), i.getEmbellishment(), i.getDesignInstructions());
         }
@@ -199,7 +199,7 @@ public final class OrderDtos {
 
     public record AttachmentResponse(long id, Long itemId, String fileName, String contentType, long sizeBytes,
                                      String caption, String uploadedByName, Instant uploadedAt) {
-        static AttachmentResponse from(OrderAttachment a) {
+        public static AttachmentResponse from(OrderAttachment a) {
             return new AttachmentResponse(a.getId(), a.getOrderItemId(), a.getFileName(), a.getContentType(),
                     a.getSizeBytes(), a.getCaption(), a.getUploadedByName(), a.getUploadedAt());
         }

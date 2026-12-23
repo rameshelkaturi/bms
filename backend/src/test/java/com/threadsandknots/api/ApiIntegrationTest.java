@@ -126,6 +126,10 @@ class ApiIntegrationTest {
             return send(HttpMethod.PUT, path, payload);
         }
 
+        Client patch(String path, Object payload) throws Exception {
+            return send(HttpMethod.PATCH, path, payload);
+        }
+
         Client expect(int expected) {
             assertThat(status).as("HTTP status, body: %s", body).isEqualTo(expected);
             return this;
@@ -226,13 +230,18 @@ class ApiIntegrationTest {
 
         owner.put("/api/v1/roles/OWNER/permissions", Map.of("permissions", Set.of())).expect(422);
         owner.put("/api/v1/roles/TAILOR/permissions", Map.of("permissions", Set.of("AUDIT_VIEW"))).expect(422);
+        List<String> original = new ArrayList<>();
+        for (JsonNode role : owner.get("/api/v1/roles").expect(200).body.get("roles")) {
+            if (role.get("code").asText().equals("TAILOR")) {
+                role.get("permissions").forEach(p -> original.add(p.asText()));
+            }
+        }
         owner.put("/api/v1/roles/TAILOR/permissions",
                 Map.of("permissions", Set.of("DASHBOARD_VIEW", "CUSTOMER_VIEW"))).expect(200);
         try {
             tailor.get("/api/v1/customers").expect(200);
         } finally {
-            owner.put("/api/v1/roles/TAILOR/permissions", Map.of("permissions", Set.of("DASHBOARD_VIEW")))
-                    .expect(200);
+            owner.put("/api/v1/roles/TAILOR/permissions", Map.of("permissions", Set.copyOf(original))).expect(200);
         }
         tailor.get("/api/v1/customers").expect(403);
     }
@@ -794,5 +803,376 @@ class ApiIntegrationTest {
         List<String> previous = new ArrayList<>(owner.get(item).expect(200).body.get("previousMeasurements")
                 .findValuesAsText("source"));
         assertThat(previous).containsExactly("ORDER_ONLY");
+    }
+
+    // ------------------------------------------------------------------ production (Phase 3)
+
+    private static long id(Client c) throws Exception {
+        return c.get("/api/v1/auth/me").expect(200).body.get("id").asLong();
+    }
+
+    private JsonNode confirmedOrder(Client owner, String mobile, List<Map<String, Object>> items) throws Exception {
+        long customerId = createCustomer(owner, mobile);
+        return owner.post("/api/v1/orders", Map.of("customerId", customerId, "channel", "WALK_IN",
+                "promisedDate", day(12), "confirm", true, "items", items)).expect(201).body;
+    }
+
+    private JsonNode createTask(Client c, long itemId, String type, Long assigneeId) throws Exception {
+        Map<String, Object> body = new HashMap<>(Map.of("orderItemId", itemId, "type", type));
+        if (assigneeId != null) {
+            body.put("assigneeId", assigneeId);
+        }
+        return c.post("/api/v1/production/tasks", body).body;
+    }
+
+    private JsonNode taskStatus(Client c, JsonNode task, String status, String note) throws Exception {
+        Map<String, Object> body = new HashMap<>(Map.of("status", status, "rowVersion",
+                task.get("rowVersion").asLong()));
+        if (note != null) {
+            body.put("note", note);
+        }
+        return c.patch("/api/v1/production/tasks/" + task.get("id").asLong() + "/status", body).body;
+    }
+
+    private JsonNode garment(Client c, long orderId, long itemId) throws Exception {
+        return itemOf(c.get("/api/v1/orders/" + orderId).expect(200).body, itemId);
+    }
+
+    @Test
+    void tasksAreAssignedSequencedAndVisibleOnlyToTheirTailor() throws Exception {
+        Client owner = owner();
+        Client tailor = staff(owner, "TAILOR");
+        Client other = staff(owner, "TAILOR");
+        Client designer = staff(owner, "DESIGNER");
+        long tailorId = id(tailor);
+        long otherId = id(other);
+        long blouse = garmentType(owner, "BLOUSE");
+        long dress = garmentType(owner, "DRESS");
+        JsonNode order = confirmedOrder(owner, "9855566677",
+                List.of(simpleItem(blouse, 1500), simpleItem(dress, 2500)));
+        long orderId = order.get("id").asLong();
+        long itemId = order.at("/items/0/id").asLong();
+        long dressId = order.at("/items/1/id").asLong();
+
+        assertThat(owner.get("/api/v1/production/workload").expect(200).body.findValuesAsText("fullName"))
+                .contains("Staff TAILOR");
+        createTask(tailor, itemId, "CUTTING", tailorId);
+        assertThat(tailor.status).isEqualTo(403);
+        createTask(owner, itemId, "CUTTING", id(designer));
+        assertThat(owner.status).isEqualTo(400);
+        assertThat(owner.body.get("fieldErrors").findValuesAsText("code")).contains("NOT_ASSIGNABLE");
+
+        JsonNode cutting = createTask(owner, itemId, "CUTTING", tailorId);
+        assertThat(owner.status).isEqualTo(201);
+        assertThat(cutting.get("status").asText()).isEqualTo("PENDING");
+        assertThat(cutting.get("assigneeName").asText()).isEqualTo("Staff TAILOR");
+        assertThat(cutting.get("dueDate").asText()).isEqualTo(day(12));
+        createTask(owner, itemId, "CUTTING", null);
+        assertThat(owner.code()).isEqualTo("TASK_ALREADY_OPEN");
+        JsonNode stitching = createTask(designer, itemId, "STITCHING", otherId);
+        assertThat(designer.status).isEqualTo(201);
+        JsonNode dressTask = createTask(owner, dressId, "CUTTING", null);
+
+        // Stitching can't start before the garment has been cut.
+        taskStatus(other, stitching, "IN_PROGRESS", null);
+        assertThat(other.code()).isEqualTo("TASK_OUT_OF_SEQUENCE");
+        // Tailors see only their own work, without customer names or prices (AC-07).
+        tailor.get("/api/v1/orders/" + orderId).expect(403);
+        tailor.get("/api/v1/production/board").expect(403);
+        tailor.get("/api/v1/production/tasks").expect(403);
+        JsonNode mine = tailor.get("/api/v1/production/my-work").expect(200).body;
+        assertThat(mine.findValuesAsText("id")).containsExactly(cutting.get("id").asText());
+        assertThat(mine.get(0).at("/garment/customerCode").asText()).startsWith("TNK-C");
+        assertThat(mine.get(0).at("/garment/customerName").isMissingNode()).isTrue();
+        taskStatus(other, cutting, "IN_PROGRESS", null);
+        assertThat(other.status).isEqualTo(404);
+        other.get("/api/v1/production/my-work/tasks/" + cutting.get("id").asLong()).expect(404);
+        taskStatus(tailor, cutting, "CANCELLED", "Not needed");
+        assertThat(tailor.status).isEqualTo(403);
+
+        // Starting the cutting task moves the garment into Cutting.
+        JsonNode started = taskStatus(tailor, cutting, "IN_PROGRESS", null);
+        assertThat(tailor.status).isEqualTo(200);
+        assertThat(started.get("startedAt").isTextual()).isTrue();
+        assertThat(garment(owner, orderId, itemId).get("status").asText()).isEqualTo("CUTTING");
+        long garmentVersion = garment(owner, orderId, itemId).get("rowVersion").asLong();
+        owner.post("/api/v1/orders/" + orderId + "/items/" + itemId + "/status",
+                Map.of("status", "STITCHING", "rowVersion", garmentVersion)).expect(422);
+        assertThat(owner.code()).isEqualTo("TASK_OPEN");
+
+        JsonNode held = taskStatus(tailor, started, "ON_HOLD", null);
+        assertThat(tailor.status).isEqualTo(400);
+        held = taskStatus(tailor, started, "ON_HOLD", "Waiting for lining fabric");
+        assertThat(held.get("status").asText()).isEqualTo("ON_HOLD");
+        JsonNode resumed = taskStatus(tailor, held, "IN_PROGRESS", null);
+        JsonNode done = taskStatus(tailor, resumed, "DONE", "Cut as per job card");
+        assertThat(done.get("completedAt").isTextual()).isTrue();
+        assertThat(done.get("nextStatuses")).isEmpty();
+
+        JsonNode stitchingStarted = taskStatus(other, stitching, "IN_PROGRESS", null);
+        assertThat(other.status).isEqualTo(200);
+        JsonNode garmentNow = garment(owner, orderId, itemId);
+        assertThat(garmentNow.get("status").asText()).isEqualTo("STITCHING");
+
+        JsonNode job = other.get("/api/v1/production/my-work/tasks/" + stitching.get("id").asLong()).expect(200).body;
+        assertThat(job.at("/task/type").asText()).isEqualTo("STITCHING");
+        assertThat(job.get("measurementsNotRequired").asBoolean()).isTrue();
+        assertThat(job.toString()).doesNotContain("unitPrice", "lineTotal", "totalAmount", "balanceDue");
+
+        tailor.get("/api/v1/production/tailors/" + tailorId + "/workload").expect(200);
+        tailor.get("/api/v1/production/tailors/" + otherId + "/workload").expect(403);
+        JsonNode load = owner.get("/api/v1/production/tailors/" + otherId + "/workload").expect(200).body;
+        assertThat(load.at("/summary/inProgress").asInt()).isEqualTo(1);
+
+        JsonNode board = owner.get("/api/v1/production/board?q=" + order.get("orderNumber").asText())
+                .expect(200).body;
+        JsonNode stitchingColumn = board.get("columns").findParents("stage").stream()
+                .filter(c -> c.get("stage").asText().equals("STITCHING")).findFirst().orElseThrow();
+        assertThat(stitchingColumn.at("/cards/0/openTasks/0/assigneeName").asText()).isEqualTo("Staff TAILOR");
+        assertThat(board.get("columns").findValuesAsText("stage")).doesNotContain("EMBROIDERY");
+
+        // Reassignment keeps history; an in-progress task can't be left without a tailor.
+        JsonNode reassigned = owner.put("/api/v1/production/tasks/" + stitching.get("id").asLong() + "/assign",
+                Map.of("assigneeId", tailorId, "note", "Other tailor is on leave",
+                        "rowVersion", stitchingStarted.get("rowVersion").asLong())).expect(200).body;
+        assertThat(reassigned.get("assigneeId").asLong()).isEqualTo(tailorId);
+        Map<String, Object> unassign = new HashMap<>();
+        unassign.put("assigneeId", null);
+        unassign.put("rowVersion", reassigned.get("rowVersion").asLong());
+        owner.put("/api/v1/production/tasks/" + stitching.get("id").asLong() + "/assign", unassign).expect(422);
+        assertThat(owner.code()).isEqualTo("TASK_STARTED");
+
+        JsonNode production = owner.get("/api/v1/orders/" + orderId + "/items/" + itemId + "/production")
+                .expect(200).body;
+        assertThat(production.get("events").findValuesAsText("type"))
+                .contains("CREATED", "ASSIGNED", "STATUS_CHANGED");
+        assertThat(production.get("plannableTypes").toString())
+                .doesNotContain("CUTTING", "STITCHING", "EMBROIDERY", "ALTERATION").contains("FINISHING");
+        createTask(owner, itemId, "CUTTING", null);
+        assertThat(owner.code()).isEqualTo("TASK_OUT_OF_SEQUENCE");
+        assertThatThrownBy(() -> jdbc.update("UPDATE production_task_events SET note = 'x'"))
+                .hasMessageContaining("immutable");
+
+        // Cancelling a garment cancels its open tasks.
+        long dressVersion = garment(owner, orderId, dressId).get("rowVersion").asLong();
+        owner.post("/api/v1/orders/" + orderId + "/items/" + dressId + "/cancel",
+                Map.of("reason", "Customer dropped the dress", "rowVersion", dressVersion)).expect(200);
+        JsonNode cancelled = owner.get("/api/v1/production/tasks?status=CANCELLED&itemId=" + dressId)
+                .expect(200).body;
+        assertThat(cancelled.get("items").findValuesAsText("id")).containsExactly(dressTask.get("id").asText());
+
+        JsonNode timeline = owner.get("/api/v1/orders/" + orderId + "/timeline").expect(200).body;
+        assertThat(timeline.get("items").findValuesAsText("action")).contains("PRODUCTION_TASK_CREATED",
+                "PRODUCTION_TASK_ASSIGNED", "PRODUCTION_TASK_STATUS_CHANGED");
+        assertThat(tailor.get("/api/v1/dashboard/summary").expect(200).body.at("/myWork/inProgress").asInt())
+                .isEqualTo(1);
+        assertThat(tailor.get("/api/v1/dashboard/summary").body.has("production")).isFalse();
+    }
+
+    @Test
+    void trialsAlterationsAndQualityChecksDriveTheGarmentLifecycle() throws Exception {
+        Client owner = owner();
+        Client tailor = staff(owner, "TAILOR");
+        long tailorId = id(tailor);
+        JsonNode order = confirmedOrder(owner, "9866677788", List.of(simpleItem(garmentType(owner, "KURTI"), 1800)));
+        long orderId = order.get("id").asLong();
+        long itemId = order.at("/items/0/id").asLong();
+        String item = "/api/v1/orders/" + orderId + "/items/" + itemId;
+        move(owner, orderId, itemId, "CUTTING", null);
+        move(owner, orderId, itemId, "STITCHING", null);
+
+        String at = day(2) + "T16:30:00";
+        JsonNode scheduled = owner.post(item + "/trials", Map.of("scheduledAt", at, "notes", "Bring heels"))
+                .expect(201).body;
+        JsonNode trial = scheduled.get("trials").get(0);
+        assertThat(trial.get("status").asText()).isEqualTo("SCHEDULED");
+        owner.post(item + "/trials", Map.of("scheduledAt", at)).expect(422);
+        assertThat(owner.code()).isEqualTo("TRIAL_ALREADY_SCHEDULED");
+        owner.post(item + "/trials/" + trial.get("id").asLong() + "/result", Map.of("outcome", "APPROVED",
+                "rowVersion", trial.get("rowVersion").asLong())).expect(422);
+        assertThat(owner.code()).isEqualTo("TRIAL_NOT_IN_PROGRESS");
+        JsonNode calendar = owner.get("/api/v1/production/trials?from=" + day(0) + "&to=" + day(7)).expect(200).body;
+        assertThat(calendar.findValuesAsText("garmentCode")).contains(order.at("/items/0/garmentCode").asText());
+
+        move(owner, orderId, itemId, "TRIAL", null);
+        owner.post(item + "/trials/" + trial.get("id").asLong() + "/result", Map.of("outcome", "ALTERATION_NEEDED",
+                "rowVersion", trial.get("rowVersion").asLong())).expect(400);
+        JsonNode afterTrial = owner.post(item + "/trials/" + trial.get("id").asLong() + "/result",
+                Map.of("outcome", "ALTERATION_NEEDED", "feedback", "Waist is loose by an inch",
+                        "alteration", Map.of("instructions", "Take in the waist 1 inch", "dueDate", day(4),
+                                "assigneeId", tailorId),
+                        "retrialAt", day(5) + "T11:00:00", "rowVersion", trial.get("rowVersion").asLong()))
+                .expect(200).body;
+        assertThat(garment(owner, orderId, itemId).get("status").asText()).isEqualTo("ALTERATION");
+        JsonNode alteration = afterTrial.get("alterations").get(0);
+        assertThat(alteration.get("source").asText()).isEqualTo("TRIAL");
+        assertThat(alteration.get("status").asText()).isEqualTo("OPEN");
+        assertThat(alteration.get("trialId").asLong()).isEqualTo(trial.get("id").asLong());
+        assertThat(alteration.get("assigneeName").asText()).isEqualTo("Staff TAILOR");
+        assertThat(afterTrial.get("trials").findParents("trialNo").stream().map(t -> t.get("status").asText()))
+                .containsExactly("COMPLETED", "SCHEDULED");
+
+        long version = garment(owner, orderId, itemId).get("rowVersion").asLong();
+        owner.post(item + "/status", Map.of("status", "TRIAL", "rowVersion", version)).expect(422);
+        assertThat(owner.code()).isEqualTo("TASK_OPEN");
+        JsonNode altTask = tailor.get("/api/v1/production/my-work").expect(200).body.get(0);
+        assertThat(altTask.get("type").asText()).isEqualTo("ALTERATION");
+        JsonNode job = tailor.get("/api/v1/production/my-work/tasks/" + altTask.get("id").asLong()).expect(200).body;
+        assertThat(job.at("/alteration/reason").asText()).isEqualTo("Waist is loose by an inch");
+        JsonNode working = taskStatus(tailor, altTask, "IN_PROGRESS", null);
+        taskStatus(tailor, working, "DONE", null);
+        move(owner, orderId, itemId, "TRIAL", "Re-trial");
+        JsonNode production = owner.get(item + "/production").expect(200).body;
+        assertThat(production.at("/alterations/0/status").asText()).isEqualTo("DONE");
+
+        JsonNode retrial = production.get("trials").get(1);
+        owner.post(item + "/trials/" + retrial.get("id").asLong() + "/result", Map.of("outcome", "APPROVED",
+                "feedback", "Fits well", "rowVersion", retrial.get("rowVersion").asLong())).expect(200);
+        assertThat(garment(owner, orderId, itemId).get("status").asText()).isEqualTo("QUALITY_CHECK");
+
+        long qcVersion = garment(owner, orderId, itemId).get("rowVersion").asLong();
+        List<Map<String, Object>> checklist = List.of(Map.of("label", "Seams finished", "passed", true),
+                Map.of("label", "No loose threads", "passed", false));
+        owner.post(item + "/quality-checks", Map.of("result", "PASS", "checklist", checklist,
+                "itemRowVersion", qcVersion)).expect(422);
+        assertThat(owner.code()).isEqualTo("QC_CHECKLIST_FAILED");
+        owner.post(item + "/quality-checks", Map.of("result", "FAIL", "checklist", checklist,
+                "itemRowVersion", qcVersion)).expect(400);
+        JsonNode failed = owner.post(item + "/quality-checks", Map.of("result", "FAIL", "checklist", checklist,
+                "defects", "Loose threads at the hem", "itemRowVersion", qcVersion)).expect(201).body;
+        assertThat(garment(owner, orderId, itemId).get("status").asText()).isEqualTo("ALTERATION");
+        assertThat(failed.at("/qualityChecks/0/result").asText()).isEqualTo("FAIL");
+        assertThat(failed.at("/alterations/1/source").asText()).isEqualTo("QUALITY_CHECK");
+        assertThat(failed.at("/alterations/1/qualityCheckId").asLong())
+                .isEqualTo(failed.at("/qualityChecks/0/id").asLong());
+
+        // Plain status changes out of Quality check are recorded as inspections too.
+        move(owner, orderId, itemId, "QUALITY_CHECK", null);
+        move(owner, orderId, itemId, "READY", "All good");
+        JsonNode checks = owner.get(item + "/production").expect(200).body.get("qualityChecks");
+        assertThat(checks.findValuesAsText("result")).containsExactly("FAIL", "PASS");
+        assertThat(checks.get(1).get("reviewerName").asText()).isEqualTo("Test Owner");
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM quality_checks WHERE order_item_id = ?", itemId))
+                .hasMessageContaining("immutable");
+
+        JsonNode requested = owner.post(item + "/alterations", Map.of("reason", "Customer wants shorter sleeves",
+                "itemRowVersion", garment(owner, orderId, itemId).get("rowVersion").asLong())).expect(201).body;
+        assertThat(requested.at("/alterations/2/source").asText()).isEqualTo("REQUEST");
+        owner.post(item + "/alterations", Map.of("reason", "Again",
+                "itemRowVersion", garment(owner, orderId, itemId).get("rowVersion").asLong())).expect(422);
+        assertThat(owner.code()).isEqualTo("ALTERATION_ALREADY_OPEN");
+
+        JsonNode timeline = owner.get("/api/v1/orders/" + orderId + "/timeline").expect(200).body;
+        assertThat(timeline.get("items").findValuesAsText("action")).contains("TRIAL_SCHEDULED",
+                "TRIAL_RESULT_RECORDED", "QUALITY_CHECK_RECORDED", "ALTERATION_CREATED");
+        JsonNode kpis = owner.get("/api/v1/dashboard/summary").expect(200).body.get("production");
+        assertThat(kpis.get("garmentsByStage").findValuesAsText("stage")).contains("ALTERATION", "READY");
+    }
+
+    @Test
+    void openWorkCannotOutliveTheGarment() throws Exception {
+        Client owner = owner();
+        Client tailor = staff(owner, "TAILOR");
+        JsonNode order = confirmedOrder(owner, "9888899900", List.of(simpleItem(garmentType(owner, "BLOUSE"), 1200)));
+        long orderId = order.get("id").asLong();
+        long itemId = order.at("/items/0/id").asLong();
+        String item = "/api/v1/orders/" + orderId + "/items/" + itemId;
+
+        // Work that could never start is not offered and is rejected.
+        assertThat(owner.get(item + "/production").expect(200).body.get("plannableTypes").toString())
+                .doesNotContain("ALTERATION");
+        createTask(owner, itemId, "ALTERATION", null);
+        assertThat(owner.code()).isEqualTo("TASK_OUT_OF_SEQUENCE");
+        JsonNode finishing = createTask(owner, itemId, "FINISHING", id(tailor));
+        assertThat(owner.status).isEqualTo(201);
+
+        // A plain move out of Trial records the booked fitting's outcome.
+        move(owner, orderId, itemId, "CUTTING", null);
+        move(owner, orderId, itemId, "STITCHING", null);
+        owner.post(item + "/trials", Map.of("scheduledAt", day(1) + "T10:00:00")).expect(201);
+        move(owner, orderId, itemId, "TRIAL", null);
+        move(owner, orderId, itemId, "QUALITY_CHECK", "Fits well");
+        JsonNode fitted = owner.get(item + "/production").expect(200).body.at("/trials/0");
+        assertThat(fitted.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(fitted.get("outcome").asText()).isEqualTo("APPROVED");
+        assertThat(fitted.get("feedback").asText()).isEqualTo("Fits well");
+
+        // Ready needs every task finished; booked trials are cancelled once the garment is ready.
+        owner.post(item + "/trials", Map.of("scheduledAt", day(2) + "T10:00:00")).expect(201);
+        long version = garment(owner, orderId, itemId).get("rowVersion").asLong();
+        owner.post(item + "/status", Map.of("status", "READY", "rowVersion", version)).expect(422);
+        assertThat(owner.code()).isEqualTo("TASK_OPEN");
+        taskStatus(owner, finishing, "CANCELLED", "Not needed after all");
+        assertThat(owner.status).isEqualTo(200);
+        move(owner, orderId, itemId, "READY", null);
+        JsonNode trials = owner.get(item + "/production").expect(200).body.get("trials");
+        assertThat(trials.findParents("trialNo").stream().map(t -> t.get("status").asText()))
+                .containsExactly("COMPLETED", "CANCELLED");
+
+        // Long alteration instructions are kept on both the alteration and its task.
+        String instructions = "Take in the side seams evenly. ".repeat(50).strip();
+        assertThat(instructions.length()).isGreaterThan(1000);
+        JsonNode altered = owner.post(item + "/alterations", Map.of("reason", "Customer lost weight",
+                "instructions", instructions, "assigneeId", id(tailor),
+                "itemRowVersion", garment(owner, orderId, itemId).get("rowVersion").asLong())).expect(201).body;
+        assertThat(altered.at("/alterations/0/instructions").asText()).isEqualTo(instructions);
+        JsonNode task = altered.get("tasks").findParents("type").stream()
+                .filter(t -> t.get("type").asText().equals("ALTERATION")).findFirst().orElseThrow();
+        assertThat(task.get("instructions").asText()).isEqualTo(instructions);
+    }
+
+    @Test
+    void optionalStagesCanBeSwitchedOnAndOff() throws Exception {
+        Client owner = owner();
+        Client designer = staff(owner, "DESIGNER");
+        JsonNode stages = owner.get("/api/v1/production/stages").expect(200).body;
+        JsonNode embroidery = stages.findParents("code").stream()
+                .filter(s -> s.get("code").asText().equals("EMBROIDERY")).findFirst().orElseThrow();
+        JsonNode trialStage = stages.findParents("code").stream()
+                .filter(s -> s.get("code").asText().equals("TRIAL")).findFirst().orElseThrow();
+        assertThat(embroidery.get("enabled").asBoolean()).isFalse();
+        owner.put("/api/v1/production/stages/RECEIVED", Map.of("enabled", false, "rowVersion", 0)).expect(422);
+        assertThat(owner.code()).isEqualTo("STAGE_REQUIRED");
+        designer.put("/api/v1/production/stages/EMBROIDERY", Map.of("enabled", true,
+                "rowVersion", embroidery.get("rowVersion").asLong())).expect(403);
+
+        JsonNode order = confirmedOrder(owner, "9877788899",
+                List.of(simpleItem(garmentType(owner, "LEHENGA"), 9000)));
+        long orderId = order.get("id").asLong();
+        long itemId = order.at("/items/0/id").asLong();
+        move(owner, orderId, itemId, "CUTTING", null);
+        assertThat(garment(owner, orderId, itemId).get("nextStatuses").toString()).doesNotContain("EMBROIDERY");
+
+        JsonNode enabled = owner.put("/api/v1/production/stages/EMBROIDERY", Map.of("enabled", true,
+                "rowVersion", embroidery.get("rowVersion").asLong())).expect(200).body;
+        JsonNode trialOff = null;
+        try {
+            assertThat(garment(owner, orderId, itemId).get("nextStatuses").toString()).contains("EMBROIDERY");
+            JsonNode embroideryTask = createTask(owner, itemId, "EMBROIDERY", null);
+            assertThat(owner.status).isEqualTo(201);
+            move(owner, orderId, itemId, "EMBROIDERY", "Maggam work by the vendor");
+            trialOff = owner.put("/api/v1/production/stages/TRIAL", Map.of("enabled", false,
+                    "rowVersion", trialStage.get("rowVersion").asLong())).expect(200).body;
+            long version = garment(owner, orderId, itemId).get("rowVersion").asLong();
+            owner.post("/api/v1/orders/" + orderId + "/items/" + itemId + "/status",
+                    Map.of("status", "TRIAL", "rowVersion", version)).expect(422);
+            assertThat(owner.code()).isEqualTo("STAGE_DISABLED");
+            owner.post("/api/v1/orders/" + orderId + "/items/" + itemId + "/trials",
+                    Map.of("scheduledAt", day(3) + "T10:00:00")).expect(422);
+            assertThat(owner.code()).isEqualTo("STAGE_DISABLED");
+            owner.post("/api/v1/orders/" + orderId + "/items/" + itemId + "/status",
+                    Map.of("status", "QUALITY_CHECK", "rowVersion", version)).expect(422);
+            assertThat(owner.code()).isEqualTo("TASK_OPEN");
+            taskStatus(owner, embroideryTask, "CANCELLED", "Vendor finished it without a task");
+            assertThat(owner.status).isEqualTo(200);
+            move(owner, orderId, itemId, "QUALITY_CHECK", null);
+        } finally {
+            if (trialOff != null) {
+                owner.put("/api/v1/production/stages/TRIAL", Map.of("enabled", true,
+                        "rowVersion", trialOff.get("rowVersion").asLong())).expect(200);
+            }
+            owner.put("/api/v1/production/stages/EMBROIDERY", Map.of("enabled", false,
+                    "rowVersion", enabled.get("rowVersion").asLong())).expect(200);
+        }
     }
 }

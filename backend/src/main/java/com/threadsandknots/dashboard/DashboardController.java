@@ -1,5 +1,6 @@
 package com.threadsandknots.dashboard;
 
+import com.threadsandknots.production.ProductionQueryService;
 import com.threadsandknots.security.CurrentStaff;
 import com.threadsandknots.security.CurrentUser;
 import com.threadsandknots.security.Permissions;
@@ -25,10 +26,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class DashboardController {
 
     private final JdbcTemplate jdbc;
+    private final ProductionQueryService production;
     private final ZoneId zone;
 
-    public DashboardController(JdbcTemplate jdbc, @Value("${tnk.business-zone:Asia/Kolkata}") String zone) {
+    public DashboardController(JdbcTemplate jdbc, ProductionQueryService production,
+                               @Value("${tnk.business-zone:Asia/Kolkata}") String zone) {
         this.jdbc = jdbc;
+        this.production = production;
         this.zone = ZoneId.of(zone);
     }
 
@@ -42,7 +46,8 @@ public class DashboardController {
 
     public record Summary(Long activeCustomers, Long newCustomersLast30Days, Long measurementVersionsLast30Days,
                           List<RecentCustomer> recentCustomers, List<RecentVersion> recentMeasurements,
-                          OrderKpis orders, List<RecentOrder> recentOrders) {
+                          OrderKpis orders, List<RecentOrder> recentOrders,
+                          ProductionQueryService.ProductionKpis production, ProductionQueryService.MyWorkKpis myWork) {
     }
 
     public record OrderKpis(long activeOrders, long draftOrders, long dueNext7Days, long overdueOrders,
@@ -101,8 +106,8 @@ public class DashboardController {
                       (SELECT count(*) FROM orders WHERE status IN ('CONFIRMED', 'IN_PROGRESS', 'READY')
                          AND promised_date < ?),
                       (SELECT count(*) FROM order_items i JOIN orders o ON o.id = i.order_id
-                         WHERE o.status <> 'CANCELLED' AND i.status IN ('RECEIVED', 'CUTTING', 'STITCHING', 'TRIAL',
-                         'ALTERATION', 'QUALITY_CHECK') AND i.due_date < ?),
+                         WHERE o.status <> 'CANCELLED' AND i.status IN ('RECEIVED', 'CUTTING', 'STITCHING',
+                         'EMBROIDERY', 'TRIAL', 'ALTERATION', 'QUALITY_CHECK') AND i.due_date < ?),
                       (SELECT count(*) FROM order_items i JOIN orders o ON o.id = i.order_id
                          WHERE o.status <> 'CANCELLED' AND i.status = 'READY'),
                       (SELECT COALESCE(sum(GREATEST(o.total_amount - COALESCE(p.paid, 0), 0)), 0)
@@ -119,6 +124,8 @@ public class DashboardController {
                     rs.getString(2), rs.getString(3), rs.getString(4), rs.getObject(5, LocalDate.class),
                     rs.getTimestamp(6).toInstant()));
         }
-        return new Summary(active, newCustomers, versions, recentCustomers, recentVersions, orderKpis, recentOrders);
+        return new Summary(active, newCustomers, versions, recentCustomers, recentVersions, orderKpis, recentOrders,
+                me.has(Permissions.PRODUCTION_VIEW) ? production.kpis() : null,
+                me.has(Permissions.PRODUCTION_OWN_WORK) ? production.myWorkKpis(me.id()) : null);
     }
 }

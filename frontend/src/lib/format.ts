@@ -51,6 +51,27 @@ export function todayIso(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(new Date());
 }
 
+/** Time of day in the boutique's time zone, e.g. 4:30 pm. */
+export function formatTime(iso?: string | null): string {
+  if (!iso) return "—";
+  return new Intl.DateTimeFormat(LOCALE, { hour: "numeric", minute: "2-digit", timeZone: ZONE }).format(new Date(iso));
+}
+
+/** yyyy-mm-dd of an instant in the boutique's time zone. */
+export function isoDateInZone(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(new Date(iso));
+}
+
+/** Value for a datetime-local input (yyyy-mm-ddThh:mm) showing an instant in the boutique's time zone. */
+export function toLocalInput(iso: string): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date(iso))
+      .map((p) => [p.type, p.value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
 export function cmToUnit(cm: number, unit: LengthUnit): number {
   const value = unit === "IN" ? cm / CM_PER_INCH : cm;
   return Math.round(value * 100) / 100;

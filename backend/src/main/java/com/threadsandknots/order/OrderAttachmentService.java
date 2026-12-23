@@ -231,7 +231,7 @@ public class OrderAttachmentService {
         return base + extension;
     }
 
-    static boolean isImage(String contentType) {
+    public static boolean isImage(String contentType) {
         return Arrays.asList("image/jpeg", "image/png", "image/webp").contains(contentType);
     }
 

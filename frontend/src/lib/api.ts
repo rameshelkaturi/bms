@@ -8,7 +8,10 @@ import {
 import type {
   AddressInput,
   Address,
+  AlterationPlan,
   AuditEvent,
+  BoardParams,
+  ChecklistItem,
   CompareResponse,
   CreateVersionInput,
   Customer,
@@ -17,9 +20,11 @@ import type {
   CustomerSummary,
   DashboardSummary,
   Design,
+  GarmentProduction,
   GarmentType,
   ItemDetail,
   ItemStatus,
+  JobDetail,
   Me,
   MeasurementInput,
   MeasurementProfile,
@@ -32,14 +37,27 @@ import type {
   PageResponse,
   PaymentInput,
   Permission,
+  ProductionBoard,
+  ProductionStage,
+  ProductionTask,
   ProfileDetail,
+  QcResult,
   RoleMatrix,
   Staff,
   StatusFilter,
+  TaskListParams,
+  TaskStatus,
+  TaskType,
   Template,
   TemplateField,
+  Trial,
+  TrialOutcome,
+  TrialStatus,
   CreateOrderInput,
   UpdateOrderInput,
+  WorkView,
+  Workload,
+  WorkloadDetail,
 } from "./types";
 
 const CSRF_COOKIE = "XSRF-TOKEN";
@@ -115,6 +133,8 @@ export const bmsApi = createApi({
     "OrderList",
     "OrderItem",
     "OrderTimeline",
+    "Production",
+    "Stages",
   ],
   refetchOnFocus: false,
   endpoints: (b) => ({
@@ -343,6 +363,7 @@ export const bmsApi = createApi({
         "OrderList",
         "Dashboard",
         "CustomerList",
+        "Production",
         { type: "Customer", id: body.customerId },
         { type: "Activity", id: body.customerId },
       ],
@@ -411,10 +432,126 @@ export const bmsApi = createApi({
       query: ({ id, attachmentId }) => ({ url: `/orders/${id}/attachments/${attachmentId}`, method: "DELETE" }),
       invalidatesTags: orderTags,
     }),
+
+    // ---- Production ----
+    productionStages: b.query<ProductionStage[], void>({ query: () => "/production/stages", providesTags: ["Stages"] }),
+    updateProductionStage: b.mutation<ProductionStage, { code: ItemStatus; enabled: boolean; rowVersion: number }>({
+      query: ({ code, ...body }) => ({ url: `/production/stages/${code}`, method: "PUT", body }),
+      invalidatesTags: ["Stages", "Production", "Order", "OrderItem", "Dashboard"],
+    }),
+    productionBoard: b.query<ProductionBoard, BoardParams>({
+      query: (p) => ({ url: "/production/board", params: clean({ ...p }) }),
+      providesTags: ["Production"],
+    }),
+    productionTasks: b.query<PageResponse<ProductionTask>, TaskListParams>({
+      query: (p) => ({ url: "/production/tasks", params: clean({ ...p }) }),
+      providesTags: ["Production"],
+    }),
+    workload: b.query<Workload[], void>({ query: () => "/production/workload", providesTags: ["Production"] }),
+    tailorWorkload: b.query<WorkloadDetail, number>({
+      query: (id) => `/production/tailors/${id}/workload`,
+      providesTags: ["Production"],
+    }),
+    productionTrials: b.query<Trial[], { from: string; to: string; status?: TrialStatus | "" }>({
+      query: (p) => ({ url: "/production/trials", params: clean(p) }),
+      providesTags: ["Production"],
+    }),
+    myWork: b.query<ProductionTask[], WorkView>({
+      query: (view) => ({ url: "/production/my-work", params: { view } }),
+      providesTags: ["Production"],
+    }),
+    job: b.query<JobDetail, number>({ query: (taskId) => `/production/my-work/tasks/${taskId}`, providesTags: ["Production"] }),
+    garmentProduction: b.query<GarmentProduction, { orderId: number; itemId: number }>({
+      query: ({ orderId, itemId }) => `/orders/${orderId}/items/${itemId}/production`,
+      providesTags: ["Production"],
+    }),
+    createTask: b.mutation<
+      ProductionTask,
+      { orderItemId: number; type: TaskType; assigneeId?: number; dueDate?: string; instructions?: string }
+    >({
+      query: (body) => ({ url: "/production/tasks", method: "POST", body }),
+      invalidatesTags: productionTags,
+    }),
+    updateTask: b.mutation<ProductionTask, { id: number; body: { dueDate?: string; instructions?: string; rowVersion: number } }>({
+      query: ({ id, body }) => ({ url: `/production/tasks/${id}`, method: "PUT", body }),
+      invalidatesTags: productionTags,
+    }),
+    assignTask: b.mutation<ProductionTask, { id: number; body: { assigneeId: number | null; note?: string; rowVersion: number } }>({
+      query: ({ id, body }) => ({ url: `/production/tasks/${id}/assign`, method: "PUT", body }),
+      invalidatesTags: productionTags,
+    }),
+    changeTaskStatus: b.mutation<ProductionTask, { id: number; body: { status: TaskStatus; note?: string; rowVersion: number } }>({
+      query: ({ id, body }) => ({ url: `/production/tasks/${id}/status`, method: "PATCH", body }),
+      invalidatesTags: productionTags,
+    }),
+    scheduleTrial: b.mutation<GarmentProduction, GarmentAction & { body: { scheduledAt: string; notes?: string } }>({
+      query: ({ orderId, itemId, body }) => ({ url: `/orders/${orderId}/items/${itemId}/trials`, method: "POST", body }),
+      invalidatesTags: productionTags,
+    }),
+    rescheduleTrial: b.mutation<GarmentProduction, GarmentAction & { trialId: number; body: { scheduledAt: string; notes?: string; rowVersion: number } }>({
+      query: ({ orderId, itemId, trialId, body }) => ({ url: `/orders/${orderId}/items/${itemId}/trials/${trialId}`, method: "PUT", body }),
+      invalidatesTags: productionTags,
+    }),
+    cancelTrial: b.mutation<GarmentProduction, GarmentAction & { trialId: number; body: { reason: string; rowVersion: number } }>({
+      query: ({ orderId, itemId, trialId, body }) => ({ url: `/orders/${orderId}/items/${itemId}/trials/${trialId}/cancel`, method: "POST", body }),
+      invalidatesTags: productionTags,
+    }),
+    recordTrialResult: b.mutation<
+      GarmentProduction,
+      GarmentAction & {
+        trialId: number;
+        body: { outcome: TrialOutcome; feedback?: string; alteration?: AlterationPlan; retrialAt?: string; rowVersion: number };
+      }
+    >({
+      query: ({ orderId, itemId, trialId, body }) => ({ url: `/orders/${orderId}/items/${itemId}/trials/${trialId}/result`, method: "POST", body }),
+      invalidatesTags: productionTags,
+    }),
+    createAlteration: b.mutation<
+      GarmentProduction,
+      GarmentAction & { body: { reason: string; instructions?: string; dueDate?: string; assigneeId?: number; itemRowVersion: number } }
+    >({
+      query: ({ orderId, itemId, body }) => ({ url: `/orders/${orderId}/items/${itemId}/alterations`, method: "POST", body }),
+      invalidatesTags: productionTags,
+    }),
+    recordQualityCheck: b.mutation<
+      GarmentProduction,
+      GarmentAction & {
+        body: { result: QcResult; checklist: ChecklistItem[]; defects?: string; notes?: string; alteration?: AlterationPlan; itemRowVersion: number };
+      }
+    >({
+      query: ({ orderId, itemId, body }) => ({ url: `/orders/${orderId}/items/${itemId}/quality-checks`, method: "POST", body }),
+      invalidatesTags: productionTags,
+    }),
   }),
 });
 
-/** Every order change can affect the order, its garments, lists, the dashboard and the customer's record. */
+type GarmentAction = { orderId: number; itemId: number };
+
+/**
+ * Production changes can move garments, so they refresh production views, orders, garments, timelines, customer
+ * activity and the dashboard.
+ */
+function productionTags() {
+  return [
+    "Production" as const,
+    "Order" as const,
+    "OrderItem" as const,
+    "OrderList" as const,
+    "OrderTimeline" as const,
+    "Activity" as const,
+    "Dashboard" as const,
+  ];
+}
+
+/** URL for a reference file of the garment behind one of the signed-in tailor's tasks. */
+export function jobAttachmentUrl(taskId: number, attachmentId: number): string {
+  return `/api/v1/production/my-work/tasks/${taskId}/attachments/${attachmentId}/content`;
+}
+
+/**
+ * Every order change can affect the order, its garments, lists, the dashboard, the customer's record and the
+ * production views (confirming, cancelling and reopening add or remove garments from the board and task lists).
+ */
 type OrderAction = { id: number; customerId: number };
 function orderTags(_r: unknown, _e: unknown, { id, customerId }: OrderAction) {
   return [
@@ -424,6 +561,7 @@ function orderTags(_r: unknown, _e: unknown, { id, customerId }: OrderAction) {
     "OrderList" as const,
     "Dashboard" as const,
     "CustomerList" as const,
+    "Production" as const,
     { type: "Customer" as const, id: customerId },
     { type: "Activity" as const, id: customerId },
   ];
@@ -488,4 +626,24 @@ export const {
   useRecordPaymentMutation,
   useUploadAttachmentMutation,
   useDeleteAttachmentMutation,
+  useProductionStagesQuery,
+  useUpdateProductionStageMutation,
+  useProductionBoardQuery,
+  useProductionTasksQuery,
+  useWorkloadQuery,
+  useTailorWorkloadQuery,
+  useProductionTrialsQuery,
+  useMyWorkQuery,
+  useJobQuery,
+  useGarmentProductionQuery,
+  useCreateTaskMutation,
+  useUpdateTaskMutation,
+  useAssignTaskMutation,
+  useChangeTaskStatusMutation,
+  useScheduleTrialMutation,
+  useRescheduleTrialMutation,
+  useCancelTrialMutation,
+  useRecordTrialResultMutation,
+  useCreateAlterationMutation,
+  useRecordQualityCheckMutation,
 } = bmsApi;

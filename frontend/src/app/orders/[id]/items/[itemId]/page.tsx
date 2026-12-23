@@ -19,6 +19,7 @@ import { DesignSummary } from "@/components/orders/DesignFields";
 import { snapshotText } from "@/components/orders/display";
 import { GarmentDialog, MeasurementsDialog, StatusDialog } from "@/components/orders/OrderDialogs";
 import { ItemStatusBadge, OrderStatusBadge, OverdueBadge } from "@/components/orders/StatusBadges";
+import { GarmentProductionPanel } from "@/components/production/GarmentProductionPanel";
 
 const ACTIVE = new Set(["CONFIRMED", "IN_PROGRESS", "READY"]);
 
@@ -31,6 +32,8 @@ function GarmentView() {
   const canManage = useCan("ORDER_MANAGE");
   const canProduce = useCan("PRODUCTION_UPDATE");
   const canRecord = useCan("MEASUREMENT_MANAGE");
+  const canViewProduction = useCan("PRODUCTION_VIEW");
+  const canPlan = useCan("PRODUCTION_MANAGE");
   const skip = !canView || !Number.isFinite(orderId) || !Number.isFinite(itemId);
   const { data: detail, error, isLoading, refetch } = useOrderItemQuery({ orderId, itemId }, { skip });
   const { data: order } = useOrderQuery(orderId, { skip });
@@ -215,6 +218,10 @@ function GarmentView() {
               <DesignSummary design={item.design} />
             </div>
           </Card>
+
+          {canViewProduction && order && detail.order.status !== "DRAFT" && item.status !== "DRAFT" && (
+            <GarmentProductionPanel order={order} item={item} canManage={canPlan} />
+          )}
 
           <AttachmentsPanel
             orderId={detail.order.id}

@@ -18,6 +18,7 @@ const ITEM_TONES: Record<ItemStatus, Tone> = {
   RECEIVED: "wine",
   CUTTING: "warning",
   STITCHING: "warning",
+  EMBROIDERY: "warning",
   TRIAL: "warning",
   ALTERATION: "danger",
   QUALITY_CHECK: "warning",

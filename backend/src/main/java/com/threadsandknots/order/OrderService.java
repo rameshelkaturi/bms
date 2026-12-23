@@ -40,6 +40,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -71,6 +72,7 @@ public class OrderService {
     private final OrderAttachmentService attachmentService;
     private final AuditService audit;
     private final AuditEventRepository auditEvents;
+    private final ProductionGate production;
     private final JdbcTemplate jdbc;
     private final ZoneId zone;
 
@@ -80,7 +82,7 @@ public class OrderService {
                         GarmentTypeRepository garmentTypes, MeasurementProfileRepository profiles,
                         OrderSnapshotService snapshotService, OrderNumberGenerator numbers,
                         OrderAttachmentService attachmentService, AuditService audit,
-                        AuditEventRepository auditEvents, JdbcTemplate jdbc,
+                        AuditEventRepository auditEvents, ProductionGate production, JdbcTemplate jdbc,
                         @Value("${tnk.business-zone:Asia/Kolkata}") String zone) {
         this.orders = orders;
         this.items = items;
@@ -96,6 +98,7 @@ public class OrderService {
         this.attachmentService = attachmentService;
         this.audit = audit;
         this.auditEvents = auditEvents;
+        this.production = production;
         this.jdbc = jdbc;
         this.zone = ZoneId.of(zone);
     }
@@ -226,7 +229,8 @@ public class OrderService {
         return new OrderDtos.ItemDetailResponse(
                 new OrderDtos.OrderRef(order.getId(), order.getOrderNumber(), order.getStatus(), order.getPriority(),
                         order.getOrderDate(), order.getPromisedDate(), order.getNotes(), customerRef(customer)),
-                itemResponse(order, item, current == null ? null : summary(current, latest), files.size(), today()),
+                itemResponse(order, item, current == null ? null : summary(current, latest), files.size(), today(),
+                        production.disabledStages()),
                 measurement,
                 all.stream().filter(s -> current == null || !s.getId().equals(current.getId()))
                         .map(s -> summary(s, latest)).toList(),
@@ -541,6 +545,7 @@ public class OrderService {
         item.setCancellationReason(reason);
         history.save(new ItemStatusChange(item.getId(), from, ItemStatus.CANCELLED, reason, actor.id(),
                 actor.fullName()));
+        production.afterMove(order, item, from, ItemStatus.CANCELLED, reason, actor, false);
         applyTotals(order, all, order.getDiscountAmount(), paid(order));
         order.setStatus(OrderRules.deriveStatus(statuses(all)));
         order.setUpdatedBy(actor.id());
@@ -555,35 +560,61 @@ public class OrderService {
     public OrderDtos.OrderResponse changeItemStatus(long orderId, long itemId, OrderDtos.StatusChangeRequest req) {
         CurrentStaff actor = CurrentUser.require();
         Order order = lock(orderId);
-        if (!ACTIVE.contains(order.getStatus())) {
-            throw ApiException.rule("ORDER_NOT_ACTIVE",
-                    "Garment status can be updated only for confirmed orders that are not delivered or cancelled.");
-        }
+        requireActive(order);
         OrderItem item = loadItem(order, itemId);
         requireVersion(item.getRowVersion(), req.rowVersion());
+        moveItem(order, item, req.status(), req.note(), actor, false);
+        orders.flush();
+        return toResponse(order);
+    }
+
+    /** Locks an order for a production change; garment status changes must hold this lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Order lockOrder(long orderId) {
+        return lock(orderId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public OrderItem itemOf(Order order, long itemId) {
+        return loadItem(order, itemId);
+    }
+
+    /**
+     * Moves a garment along the production lifecycle (validated against the transition matrix and the production
+     * rules), records the history, re-derives the order status and audits the change. The caller holds the order
+     * lock.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void moveItem(Order order, OrderItem item, ItemStatus to, String rawNote, CurrentStaff actor,
+                         boolean recordsHandled) {
+        requireActive(order);
         ItemStatus from = item.getStatus();
-        if (!OrderRules.canMove(from, req.status())) {
+        if (!OrderRules.canMove(from, to)) {
             throw ApiException.rule("INVALID_TRANSITION",
-                    "A garment in " + label(from) + " can't move to " + label(req.status()) + ".");
+                    "A garment in " + label(from) + " can't move to " + label(to) + ".");
         }
-        String note = Normalizers.trimToNull(req.note());
-        if (req.status() == ItemStatus.ALTERATION && note == null) {
+        if (production.disabledStages().contains(to)) {
+            throw ApiException.rule("STAGE_DISABLED",
+                    "The " + label(to).toLowerCase(Locale.ROOT) + " stage is switched off in production settings.");
+        }
+        String note = Normalizers.trimToNull(rawNote);
+        if (to == ItemStatus.ALTERATION && note == null) {
             throw ApiException.validation(List.of(new ApiException.FieldError("note", "REQUIRED",
                     "Describe the alteration needed.")));
         }
-        item.moveTo(req.status());
-        history.save(new ItemStatusChange(item.getId(), from, req.status(), note, actor.id(), actor.fullName()));
-        List<OrderItem> all = items.findByOrderIdOrderByItemNoAsc(orderId);
+        production.checkMove(item, from, to);
+        item.moveTo(to);
+        history.save(new ItemStatusChange(item.getId(), from, to, note, actor.id(), actor.fullName()));
+        items.flush();
+        List<OrderItem> all = items.findByOrderIdOrderByItemNoAsc(order.getId());
         order.setStatus(OrderRules.deriveStatus(statuses(all)));
         order.setUpdatedBy(actor.id());
         Map<String, Object> after = new LinkedHashMap<>();
-        after.put("status", req.status().name());
+        after.put("status", to.name());
         after.put("note", note);
-        audit.recordForCustomer(order.getCustomerId(), "ORDER_ITEM_STATUS_CHANGED", "ORDER", orderId,
-                describe(item) + ": " + label(from) + " → " + label(req.status()), Map.of("status", from.name()),
-                after);
-        orders.flush();
-        return toResponse(order);
+        audit.recordForCustomer(order.getCustomerId(), "ORDER_ITEM_STATUS_CHANGED", "ORDER", order.getId(),
+                describe(item) + ": " + label(from) + " → " + label(to), Map.of("status", from.name()), after);
+        production.afterMove(order, item, from, to, note, actor, recordsHandled);
     }
 
     @Transactional
@@ -802,10 +833,11 @@ public class OrderService {
         BigDecimal paid = ledger.stream().map(OrderPayment::getAmount)
                 .reduce(OrderRules.money(BigDecimal.ZERO), BigDecimal::add);
         LocalDate today = today();
+        Set<ItemStatus> disabled = production.disabledStages();
         List<OrderDtos.ItemResponse> itemResponses = all.stream().map(i -> {
             OrderSnapshot s = i.getCurrentSnapshotId() == null ? null : byId.get(i.getCurrentSnapshotId());
             return itemResponse(order, i, s == null ? null : summary(s, latest),
-                    filesPerItem.getOrDefault(i.getId(), 0L).intValue(), today);
+                    filesPerItem.getOrDefault(i.getId(), 0L).intValue(), today, disabled);
         }).toList();
         return new OrderDtos.OrderResponse(order.getId(), order.getOrderNumber(), customerRef(customer),
                 order.getChannel(), order.getStatus(), order.getPriority(), order.getOrderDate(),
@@ -820,12 +852,12 @@ public class OrderService {
     }
 
     private OrderDtos.ItemResponse itemResponse(Order order, OrderItem i, OrderDtos.SnapshotSummary snapshot,
-                                                int attachmentCount, LocalDate today) {
+                                                int attachmentCount, LocalDate today, Set<ItemStatus> disabled) {
         boolean overdue = order.getStatus() != OrderStatus.CANCELLED
                 && OrderRules.isOverdue(i.getStatus(), i.getDueDate(), today);
         return new OrderDtos.ItemResponse(i.getId(), i.getItemNo(), i.getGarmentCode(), i.getGarmentTypeId(),
                 i.getGarmentTypeName(), i.getQuantity(), i.getUnitPrice(), i.getLineTotal(), i.getDueDate(),
-                i.getStatus(), i.getStatusChangedAt(), OrderRules.nextStatuses(i.getStatus()),
+                i.getStatus(), i.getStatusChangedAt(), OrderRules.nextStatuses(i.getStatus(), disabled),
                 i.isMeasurementsNotRequired(), OrderRules.measurementsEditable(i.getStatus()), snapshot,
                 OrderDtos.DesignResponse.from(i), i.getCancellationReason(), attachmentCount, overdue,
                 i.getRowVersion());
@@ -897,6 +929,14 @@ public class OrderService {
     static void requireOpen(Order order) {
         if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.DELIVERED) {
             throw ApiException.rule("ORDER_CLOSED", "Delivered or cancelled orders can't be changed.");
+        }
+    }
+
+    /** Production work is possible only on confirmed orders that are not delivered or cancelled. */
+    public static void requireActive(Order order) {
+        if (!ACTIVE.contains(order.getStatus())) {
+            throw ApiException.rule("ORDER_NOT_ACTIVE",
+                    "Garment status can be updated only for confirmed orders that are not delivered or cancelled.");
         }
     }
 

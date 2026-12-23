@@ -132,7 +132,8 @@ test("order with reused and order-only measurements keeps its snapshot through p
   await moveGarment(page, "Quality check");
   await moveGarment(page, "Mark ready");
   await expect(page.getByRole("heading", { name: /Blouse × 2/ })).toContainText("Ready");
-  await expect(page.getByText("Loosen the sleeves")).toBeVisible();
+  // The note shows in the production history and on the garment's alteration record.
+  await expect(page.getByText("Loosen the sleeves")).toHaveCount(2);
 
   // Reference image uploaded through the UI shows on the garment and its job card.
   const png = Buffer.from(

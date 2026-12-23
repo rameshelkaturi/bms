@@ -12,9 +12,9 @@ public final class OrderEnums {
 
     public enum OrderStatus { DRAFT, CONFIRMED, IN_PROGRESS, READY, DELIVERED, CANCELLED }
 
-    /** Declaration order is the production lifecycle order. */
+    /** Declaration order is the production lifecycle order. EMBROIDERY (embroidery / external work) is optional. */
     public enum ItemStatus {
-        DRAFT, RECEIVED, CUTTING, STITCHING, TRIAL, ALTERATION, QUALITY_CHECK, READY, DELIVERED, CANCELLED
+        DRAFT, RECEIVED, CUTTING, STITCHING, EMBROIDERY, TRIAL, ALTERATION, QUALITY_CHECK, READY, DELIVERED, CANCELLED
     }
 
     public enum SnapshotSource { PROFILE_VERSION, ORDER_ONLY }

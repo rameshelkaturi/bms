@@ -10,13 +10,17 @@ serves English text only.
 |---|---|---|
 | V1 | `V1__foundation.sql` | English-only baseline: roles and permissions, staff, sessions, audit log, customers and addresses, garment catalogue, measurement templates, profiles and immutable versions, seed catalogue |
 | V2 | `V2__orders.sql` | Orders and design (additive only): 5 new permissions and their default grants, `order_number_counters`, `orders`, `order_items`, `order_item_measurement_snapshots`, `order_item_measurement_values`, `order_item_status_history`, `order_payments`, `order_attachments`, and the triggers that protect snapshots, history and payments |
+| V3 | `V3__production.sql` | Production (additive): 3 new permissions (`PRODUCTION_VIEW`, `PRODUCTION_MANAGE`, `PRODUCTION_OWN_WORK`) and their default grants, `production_stages` (seeded; Embroidery off, Trial on), `production_tasks`, `production_task_events`, `trial_appointments`, `alteration_records`, `quality_checks`, append-only triggers for task events and quality checks, and the `order_items.status` check widened to allow `EMBROIDERY` |
 
 The migration folder was regenerated from scratch as a single English-only baseline (see
 [below](#english-only-baseline)). From now on, migrations are forward-only: never edit an applied migration; add
-`V3__…` and so on.
+`V4__…` and so on.
 
 Upgrading an existing database to V2 changes no existing rows apart from inserting the new permission grants. This
 was verified on a copy of the development database: every business-data fingerprint was identical before and after.
+Upgrading to V3 likewise changes no existing rows: it adds permission grants and stage rows, creates the new tables,
+and replaces the `order_items_status_check` constraint with one that also allows `EMBROIDERY`. Garments already in
+production keep their status and history; they simply have no tasks until someone adds them.
 
 ## Entity relationship diagram
 
@@ -235,6 +239,82 @@ erDiagram
 - Balances are never stored: `paid = sum(order_payments.amount)` and `balance = total_amount − paid`.
 - Money uses `numeric(12,2)`. Attachment files live in `TNK_ATTACHMENTS_DIR` under random 32-character keys; the
   table stores only their metadata.
+
+### Production (V3)
+
+```mermaid
+erDiagram
+    order_items ||--o{ production_tasks : "work"
+    staff_users |o--o{ production_tasks : "assigned_to"
+    production_tasks ||--o{ production_task_events : "history"
+    order_items ||--o{ trial_appointments : "fittings"
+    order_items ||--o{ alteration_records : "rework"
+    order_items ||--o{ quality_checks : "inspections"
+    trial_appointments |o--o| alteration_records : "led to"
+    quality_checks |o--o| alteration_records : "led to"
+    alteration_records |o--o{ production_tasks : "alteration task"
+
+    production_stages {
+        varchar code PK "RECEIVED … DELIVERED"
+        boolean optional "EMBROIDERY, TRIAL"
+        boolean enabled
+        int display_order
+    }
+    production_tasks {
+        bigint id PK
+        bigint order_item_id FK
+        varchar task_type "CUTTING, STITCHING, EMBROIDERY, ALTERATION, FINISHING"
+        varchar status "PENDING, IN_PROGRESS, ON_HOLD, DONE, CANCELLED"
+        bigint assigned_to FK
+        date due_date
+        timestamptz started_at
+        timestamptz completed_at
+        bigint alteration_id FK
+        bigint row_version
+    }
+    production_task_events {
+        bigint id PK
+        bigint task_id FK
+        varchar event_type "CREATED, ASSIGNED, UNASSIGNED, STATUS_CHANGED, UPDATED"
+        varchar from_status
+        varchar to_status
+        varchar to_assignee_name
+        varchar actor_name
+    }
+    trial_appointments {
+        bigint id PK
+        bigint order_item_id FK
+        int trial_no
+        timestamptz scheduled_at
+        varchar status "SCHEDULED, COMPLETED, CANCELLED"
+        varchar outcome "APPROVED, ALTERATION_NEEDED"
+        varchar feedback
+    }
+    alteration_records {
+        bigint id PK
+        bigint order_item_id FK
+        int alteration_no
+        varchar source "TRIAL, QUALITY_CHECK, REQUEST"
+        varchar reason
+        date due_date
+        varchar status "OPEN, DONE, CANCELLED"
+    }
+    quality_checks {
+        bigint id PK
+        bigint order_item_id FK
+        int check_no
+        varchar result "PASS, FAIL"
+        jsonb checklist
+        varchar defects
+        varchar reviewer_name
+    }
+```
+
+- `production_task_events` and `quality_checks` are append-only (triggers reject `UPDATE` and `DELETE`).
+- Partial unique indexes keep one open task of each type per garment, one scheduled trial per garment and one open
+  alteration per garment.
+- Indexes cover tasks by assignee and status, by status and due date, and trials by time, for the board, workloads
+  and calendar.
 
 ## English-only baseline
 
