@@ -257,6 +257,8 @@ payments, and the order history shows creation, confirmation, tasks, trial, qual
 | PAY-03 | **Receipt** | Printable receipt with garments, totals and every payment |
 | PAY-04 | Garment → **Job card** | Printable card with design, measurements, reference images, assigned work and production history, and **no ₹ amounts** anywhere |
 | PAY-05 | Try to record a payment on a draft or cancelled order | Refused: payments only for confirmed orders |
+| PAY-06 | On a paid or partly paid order, choose **View payment receipt** from **Payment history**, then **Print receipt** | Only that payment's ID, amount, type, method, date and optional reference appear alongside the order and customer. Print excludes staff controls and internal notes; the document is not a tax invoice |
+| PAY-07 | Open a payment receipt using an ID not in the order's payment history | **Payment not found**, with no print action |
 
 ### 5.9 Design reference files (ATT)
 

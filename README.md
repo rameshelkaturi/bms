@@ -13,7 +13,8 @@ This repository delivers **Phase 1 – Foundation**, **Phase 2 – Orders & desi
 - production management: configurable stages, cutting/stitching/embroidery/alteration tasks with tailor assignment
   and workload, a production board, a tailor workspace, trials, alterations and quality checks.
 
-Billing, inventory and reporting follow in later phases (see [Roadmap](#roadmap)).
+Phase 4 has started with printable receipts for individual payments. Invoices, refunds, inventory and reporting
+remain on the [roadmap](#roadmap).
 
 | Layer | Technology |
 |---|---|
@@ -167,5 +168,5 @@ bms/
 | 1 – Foundation ✅ | Design system, shell, auth/RBAC, staff, customers, garment templates, measurements, audit |
 | 2 – Orders & design ✅ | Order wizard, multiple garments, design details, measurement snapshots, garment status lifecycle, advance/part payments, receipts, job cards, reference files |
 | 3 – Production ✅ | Configurable stages, cutting/stitching/embroidery/alteration tasks, tailor assignment and workload, production board, tailor workspace, trials calendar, alterations, QC records |
-| 4 – Billing | Tax/GST invoices, refunds, payment gateways, expenses |
+| 4 – Billing | Printable per-payment receipts delivered; estimates, tax/GST invoices, refunds, payment gateways and expenses pending |
 | 5 – Inventory & reports | Fabric/stock, suppliers, ready-made sales, notifications, business reports, exports |

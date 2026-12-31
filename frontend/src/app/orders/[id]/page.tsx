@@ -314,20 +314,34 @@ function OrderView() {
               <SummaryRow label="Paid" value={formatMoney(order.paidAmount)} />
               {!cancelled && <SummaryRow label="Balance due" value={formatMoney(order.balanceDue)} strong />}
             </div>
-            {order.payments.length > 0 && (
-              <ul className="divide-y divide-champagne-100 border-t border-champagne-100">
-                {order.payments.map((p) => (
-                  <li key={p.id} className="flex items-start justify-between gap-3 px-5 py-3 text-sm">
-                    <span>
-                      <span className="block font-medium text-charcoal-800">{`${PAYMENT_TYPE_LABELS[p.type]} · ${PAYMENT_METHOD_LABELS[p.method]}`}</span>
-                      <span className="block text-xs text-charcoal-400">
-                        {`${formatDateTime(p.receivedAt)} · ${p.recordedByName}${p.reference ? ` · Ref ${p.reference}` : ""}`}
-                      </span>
-                    </span>
-                    <span className="font-medium tabular-nums">{formatMoney(p.amount)}</span>
-                  </li>
-                ))}
-              </ul>
+            {!draft && (
+              <section className="border-t border-champagne-100" aria-labelledby="payment-history">
+                <h3 id="payment-history" className="px-5 pt-4 text-sm font-semibold">Payment history</h3>
+                {order.payments.length === 0 ? (
+                  <p className="px-5 py-3 text-sm text-charcoal-500">No payments recorded.</p>
+                ) : (
+                  <ul className="divide-y divide-champagne-100">
+                    {order.payments.map((p) => (
+                      <li key={p.id} className="flex flex-wrap items-start justify-between gap-2 px-5 py-3 text-sm">
+                        <div className="min-w-0 wrap-anywhere">
+                          <span className="block font-medium text-charcoal-800">{`${PAYMENT_TYPE_LABELS[p.type]} · ${PAYMENT_METHOD_LABELS[p.method]}`}</span>
+                          <span className="block text-xs text-charcoal-500">
+                            {`${formatDateTime(p.receivedAt)} · ${p.recordedByName}${p.reference ? ` · Ref ${p.reference}` : ""}`}
+                          </span>
+                          <Link
+                            href={`/orders/${order.id}/payments/${p.id}/receipt`}
+                            className="mt-1 inline-block text-xs font-medium text-wine-800 underline"
+                            aria-label={`View receipt for ${PAYMENT_TYPE_LABELS[p.type].toLowerCase()} #${p.id}`}
+                          >
+                            View payment receipt
+                          </Link>
+                        </div>
+                        <span className="font-medium tabular-nums">{formatMoney(p.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             )}
           </Card>
 

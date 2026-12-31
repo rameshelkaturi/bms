@@ -163,7 +163,7 @@ test("order with reused and order-only measurements keeps its snapshot through p
   await expect(summary).toContainText("Paid");
   await expect(page.getByRole("button", { name: "Record payment" })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Receipt" }).click();
+  await page.getByRole("link", { name: "Receipt", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Order receipt" })).toBeVisible();
   await expect(page.getByText("Final payment")).toBeVisible();
 
@@ -172,7 +172,7 @@ test("order with reused and order-only measurements keeps its snapshot through p
   await expect(page.getByText("Garment status changed").first()).toBeVisible();
 });
 
-test("a draft order is completed, confirmed, cancelled and reopened", async ({ page }) => {
+test("a draft order is completed, confirmed, cancelled, reopened and paid with printable receipts", async ({ page }) => {
   test.setTimeout(120_000);
   await signInAsOwner(page);
   const name = `E2E Draft ${unique()}`;
@@ -231,6 +231,56 @@ test("a draft order is completed, confirmed, cancelled and reopened", async ({ p
   await page.getByRole("dialog").getByRole("button", { name: "Reopen order" }).click();
   await expect(page.getByText("Order reopened.")).toBeVisible();
   await expect(page.getByRole("heading", { name: /TN-/ })).toContainText("Confirmed");
+
+  const orderUrl = page.url();
+  const history = page.getByRole("region", { name: "Payment history" });
+  await expect(history.getByText("No payments recorded.")).toBeVisible();
+  await page.getByRole("button", { name: "Record payment" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Amount (₹)").fill("250");
+  await dialog.getByLabel("Method").selectOption({ label: "UPI" });
+  await dialog.getByRole("button", { name: "Record payment" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(history.getByRole("link", { name: /view receipt for advance/i })).toBeVisible();
+
+  await page.getByRole("button", { name: "Record payment" }).click();
+  await expect(dialog.getByLabel("Amount (₹)")).toHaveValue("500.00");
+  await dialog.getByLabel("Method").selectOption({ label: "Card" });
+  await dialog.getByLabel("Reference").fill("CARD-E2E");
+  await dialog.getByLabel("Notes").fill("Internal payment note");
+  await dialog.getByRole("button", { name: "Record payment" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(history.getByRole("link", { name: /view receipt/i })).toHaveCount(2);
+
+  await page.getByRole("link", { name: "Receipt", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Order receipt" })).toBeVisible();
+  const receipt = page.getByRole("article");
+  await expect(receipt).toContainText("UPI");
+  await expect(receipt).toContainText("CARD-E2E");
+
+  await page.getByRole("link", { name: "Back to order" }).click();
+  await history.getByRole("link", { name: /view receipt for advance/i }).click();
+  await expect(page.getByRole("heading", { name: "Payment receipt" })).toBeVisible();
+  await expect(receipt).toContainText("₹250.00");
+  await expect(receipt).toContainText("UPI");
+  await expect(receipt).not.toContainText("₹500.00");
+  const print = page.getByRole("button", { name: "Print receipt", includeHidden: true });
+  await expect(print).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(print).toBeHidden();
+  await expect(receipt).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
+
+  await page.getByRole("link", { name: "Back to order" }).click();
+  await history.getByRole("link", { name: /view receipt for final/i }).click();
+  await expect(receipt).toContainText("₹500.00");
+  await expect(receipt).toContainText("CARD-E2E");
+  await expect(receipt).not.toContainText("Internal payment note");
+  await expect(receipt).not.toContainText("₹250.00");
+
+  await page.goto(`${orderUrl}/payments/9007199254740991/receipt`);
+  await expect(page.getByText("Payment not found")).toBeVisible();
+  await expect(print).toHaveCount(0);
 
   await page.goto(`/orders?q=${encodeURIComponent(name)}`);
   await expect(page.getByRole("cell", { name: new RegExp(name) })).toBeVisible();

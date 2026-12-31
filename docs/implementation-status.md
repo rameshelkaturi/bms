@@ -15,8 +15,9 @@ orders with garment-level tracking and payments, production management (configur
 assignment, workload, production board, tailor workspace, trials, alterations and quality checks), a dashboard, and
 an audit log. The app is English-only.
 
-**Phases 4–6 have not started.** Those are billing (invoices, tax, refunds, gateways), inventory and suppliers,
-notifications and reports, and production hardening. With Phase 3, Release 1 (SRS Sprint 4) is functionally complete:
+**Phase 4 has started with payment history and printable per-payment receipts.** Estimates, invoices, tax, refunds,
+expenses and gateways are still outstanding, as are Phase 5 operations and Phase 6 release hardening.
+With Phase 3, Release 1 (SRS Sprint 4) is functionally complete:
 orders can be booked, made garment by garment by assigned tailors, fitted, altered, inspected, paid for and
 delivered. Of the SRS's 13 functional modules, 5 are done, 6 are partly done and 2 (inventory and notifications)
 haven't started.
@@ -26,7 +27,7 @@ haven't started.
 | Roadmap Phase 1: Foundation | ✅ | Everything listed for Phase 1 is delivered and tested |
 | Roadmap Phase 2: Orders & design | ✅ | Order wizard, multiple garments, design details, measurement snapshots, garment status lifecycle, advance/part payments, receipts, job cards, reference files |
 | Roadmap Phase 3: Production | ✅ | Configurable stages (optional Embroidery / external work and Trial), cutting/stitching/embroidery/alteration/finishing tasks, tailor assignment with history, workload, production board, tailor workspace, trials calendar, alterations, quality checks |
-| Roadmap Phase 4: Finance | ❌ | |
+| Roadmap Phase 4: Finance | 🟡 | Order payment history and printable receipts for individual payments; estimates, invoices, tax, refunds, expenses and gateways are outstanding |
 | Roadmap Phase 5: Operations | ❌ | |
 | Roadmap Phase 6: Hardening | 🟡 | Phases 1–3 are hardened (security, tests, English-only, responsive); release work is outstanding |
 
@@ -37,7 +38,7 @@ haven't started.
 | REST endpoints | 76 operations under `/api/v1`: the 37 Phase 1 endpoints, 18 order endpoints, and 21 production endpoints (board, tasks, assignment, task status, workloads, trial calendar, tailor workspace and its files, stage settings, garment production view, trials, alterations, quality checks) |
 | Database tables | 29: the 15 Phase 1 tables (`roles`, `permissions`, `role_permissions`, `staff_users`, `audit_events`, `customers`, `customer_addresses`, `garment_types`, `measurement_templates`, `measurement_fields`, `measurement_profiles`, `measurement_versions`, `measurement_values`, 2 Spring Session tables), the 8 order tables (`order_number_counters`, `orders`, `order_items`, `order_item_measurement_snapshots`, `order_item_measurement_values`, `order_item_status_history`, `order_payments`, `order_attachments`) and the 6 production tables (`production_stages`, `production_tasks`, `production_task_events`, `trial_appointments`, `alteration_records`, `quality_checks`) |
 | Flyway migrations | 3 (`V1__foundation.sql` English-only baseline, `V2__orders.sql`, `V3__production.sql`) |
-| Frontend screens | 27 routes: login, change password, dashboard, customers (list, new, detail), measurement profile, orders (list, new-order wizard, detail, garment detail, receipt, job card), production (board, tasks, tailors, tailor workload, trials), my work (list, job), garment templates (list, editor), production stages, staff, roles, audit log, my account |
+| Frontend screens | 28 routes: login, change password, dashboard, customers (list, new, detail), measurement profile, orders (list, new-order wizard, detail, garment detail, order receipt, payment receipt, job card), production (board, tasks, tailors, tailor workload, trials), my work (list, job), garment templates (list, editor), production stages, staff, roles, audit log, my account |
 | Code size | Backend 99 Java files / ~11,100 lines · frontend 75 files / ~12,300 lines · SQL ~890 lines (physical lines, including blanks) |
 | Automated tests | 50 backend (unit + PostgreSQL integration), 12 Playwright end-to-end, plus the 39-check API smoke test and 73-check role matrix used when verifying Phase 2. Manual test cases are in [tester-guide.md](./tester-guide.md) |
 | Builds | Backend `mvn test` clean with 0 compiler warnings; frontend typecheck, lint and production build clean |
@@ -67,7 +68,7 @@ haven't started.
 | FR-07 | Design management | ✅ | Per-garment design details and reference images/PDFs |
 | FR-08 | Production management | ✅ | Configurable stages, separate cutting/stitching/embroidery/alteration/finishing tasks with start and completion times, trial feedback, alteration tasks, production history, tailor workloads, overdue highlighting, transitions validated by the server |
 | FR-09 | Employee management | 🟡 | Tailor assignments, assignment history and workload done. Missing: attendance, piece-rate, skill tags |
-| FR-10 | Billing and payments | 🟡 | Item pricing, discount, advance/part/final payments with derived balance. Missing: invoices, tax, refunds, gateways |
+| FR-10 | Billing and payments | 🟡 | Item pricing, discount, advance/part/final payments with derived balance and printable per-payment receipts. Missing: invoices, tax, refunds, gateways |
 | FR-11 | Inventory | ❌ | |
 | FR-12 | Notifications | ❌ | |
 | FR-13 | Dashboard and reports | 🟡 | Dashboard shows customer, measurement, order and production KPIs (garments by stage, open/unassigned/overdue tasks, trials today and this week) and each tailor's own work, all permission-filtered. Revenue and payment KPIs and all reports are missing |
@@ -94,7 +95,7 @@ haven't started.
 | FR-016 | Alteration management | ✅ | Reason, instructions, tailor (via alteration task), due date, status, link to the originating trial or quality check |
 | FR-017 | Quality control | ✅ | Checklist results, defects, rework decision (fail → alteration), reviewer and timestamp; every move to Ready from Quality check has a record |
 | FR-018 | Billing (estimates, invoices, tax) | ❌ | |
-| FR-019 | Payments ledger | ❌ | |
+| FR-019 | Payments ledger | 🟡 | Append-only advance, part and final payments, with order-level history, derived balances and printable receipts. Refunds and gateway integration are outstanding |
 | FR-020 | Inventory | ❌ | |
 | FR-021 | Supplier / purchase | ❌ | |
 | FR-022 | Staff | 🟡 | Profile, role, active status and assignments done. Missing: skill tags, attendance, piece-rate |
@@ -205,7 +206,7 @@ orders (orders, order items with design columns, measurement snapshots and value
 attachments), production (`production_stages`, `production_tasks`, `production_task_events`, `trial_appointments`,
 `alteration_records`, `quality_checks`) and governance (`audit_events`, sessions). See [database.md](./database.md).
 
-**Not built yet:** finance (invoices, invoice items, payment transactions, refunds, expenses), inventory (items,
+**Not built yet:** finance (invoices, invoice items, gateway transactions, refunds, expenses), inventory (items,
 transactions, suppliers, purchase orders), notifications and templates, application settings, staff profiles and
 attendance.
 
@@ -233,7 +234,7 @@ Deliberate differences from the SRS's suggested design (documented, can be revis
 | 4.3 Measurements | ✅ | Including `POST /orders/{id}/items/{itemId}/measurements/snapshot` |
 | 4.4 Orders | ✅ | All 10 specified endpoints, plus garment cancel, status, attachments and reopen |
 | 4.5 Production | ✅ | All 9 specified endpoints (`GET /production/board`, `GET/POST /production/tasks`, `PUT /production/tasks/{id}/assign`, `PATCH /production/tasks/{id}/status`, `GET /production/tailors/{id}/workload`, `POST /orders/{id}/items/{itemId}/trials`, `…/alterations`, `…/quality-checks`), plus task edit, workload list, trial calendar, trial reschedule/cancel/result, tailor workspace (`/production/my-work`), garment production view and stage settings |
-| 4.6 Payments and invoices | 🟡 | `POST /orders/{id}/payments` (payment history is in the order). Invoices, refunds and gateways missing |
+| 4.6 Payments and invoices | 🟡 | `POST /orders/{id}/payments`; payment history and printable payment receipts use the existing order detail response. Invoices, refunds and gateways missing |
 | 4.7 Reports and dashboard | 🟡 | `GET /dashboard/summary` (now with production and "my work" KPIs). `/reports/*` (including tailor performance) missing |
 | 4.8 Standard response format | ✅ | RFC 7807 problem responses with stable error codes |
 
@@ -245,7 +246,7 @@ Deliberate differences from the SRS's suggested design (documented, can be revis
 | 2 Customers and measurements | ✅ | Including measurement snapshots |
 | 3 Order management | ✅ | Booking, design attachments, walk-in and online channels, order timeline, pending orders |
 | 4 Production management | ✅ | Production board, cutting/stitching (and embroidery, alteration, finishing) tasks, tailor assignments and workload, trial management, alterations and quality checks. Release 1 scope is complete |
-| 5 Billing and payments | ❌ | |
+| 5 Billing and payments | 🟡 | Payment history and printable per-payment receipts available; estimates, invoices, tax, refunds, expenses and gateways pending |
 | 6 Inventory and notifications | ❌ | |
 | 7 Dashboard and reports | 🟡 | Dashboard has order and production KPIs and a live tailor workload screen; reports not started |
 | 8 Hardening and deployment | 🟡 | Testing, security review and responsive checks done for Phases 1–3; deployment and backup validation outstanding |
@@ -260,9 +261,9 @@ In the order the roadmap and dependencies require:
    items: a month-grid view for the trial calendar, trial photo attachments, renaming or adding custom production
    stages (stage codes are fixed; optional ones can be switched on or off), staff skill tags to guide assignment,
    and production notifications (due dates, delayed work, upcoming trials) with Phase 5.
-3. **Phase 4 – Finance** (Sprint 5): estimates and invoices with tax/GST rules, numbering, a payment ledger (advance,
-   partial, final, refund) with server-calculated balances (AC-09), receipts and PDF invoices, expenses, then
-   Razorpay/Stripe with signature and webhook verification and idempotency.
+3. **Phase 4 – Finance** (Sprint 5): the existing advance/part/final ledger now has a printable receipt for each
+   recorded payment. Remaining work: estimates, numbered tax/GST invoices with PDF export, refunds that feed the
+   server-calculated balances (AC-09), expenses, and Razorpay/Stripe with signature and webhook verification and idempotency.
 4. **Phase 5 – Operations** (Sprints 6–7): inventory and suppliers with stock movements and purchase receipts,
    ready-made sales (FR-029, WF-04), notifications (in-app first, then opt-in email/WhatsApp/SMS), reports (UX-15,
    including production backlog and tailor performance), the full dashboard (UX-03) and settings (UX-17). Tailor
