@@ -99,6 +99,9 @@ or the menu item is hidden.
 | Plan production (tasks, assignment, trials, alterations, QC) | ✓ | ✓ | ✓ | – |
 | Update own task (start, hold, resume, done) | ✓ | – | – | ✓ |
 | Garment templates, Production stages | ✓ | – | – | – |
+| Stock items and suppliers (view) | ✓ | ✓ | ✓ | – |
+| Stock items, suppliers, purchases, usage and adjustments (manage) | ✓ | ✓ | – | – |
+| Notifications (only alerts the role may see) | ✓ | ✓ | ✓ | ✓ (own tasks) |
 | Staff (view) | ✓ | ✓ | – | – |
 | Staff (create, edit, reset password), Roles & permissions, Audit log | ✓ | – | – | – |
 
@@ -413,17 +416,41 @@ Use a confirmed garment in **Received**.
 | UX-04 | Keyboard only: Tab through a dialog, press Escape | Focus stays in the dialog; Escape closes it |
 | UX-05 | Print a receipt and a job card (Ctrl+P) | Clean print without sidebar or buttons |
 
-### 5.22 Upgrade and regression (REG)
+### 5.22 Inventory (INV)
+
+| ID | Steps | Expected result |
+|---|---|---|
+| INV-01 | **Suppliers** → **New supplier**, then add it again with different capitals | Added once; the duplicate is refused |
+| INV-02 | **Stock items** → **New item** (metres, reorder level 5) | SKU saved in capitals; shows **Out of stock** |
+| INV-03 | Create a **Pieces** item with reorder level 1.5 | Refused: use a whole number |
+| INV-04 | Item page → **Record purchase** with bill number and cost | Stock increases; total cost shown under **Purchases**; same bill again is refused |
+| INV-05 | **Use stock** more than available, then a valid amount with a garment code | First refused with the available amount; then stock drops and history links the garment |
+| INV-06 | **Adjust** → Remove stock without a reason, then with one | Reason required; history shows the change and reason |
+| INV-07 | **Edit** and change the unit after movements | Refused |
+| INV-08 | Designer opens an item | History visible without costs; no purchase, use, adjust or edit buttons; no **Purchases** menu |
+
+### 5.23 Notifications (NTF)
+
+| ID | Steps | Expected result |
+|---|---|---|
+| NTF-01 | Let stock fall to the reorder level, then open the bell | **Low stock** alert with the quantity; badge counts unread alerts |
+| NTF-02 | **Mark as read**, then restock above the level | Alert marked read, then disappears; running low again shows it as unread |
+| NTF-03 | Order past its due date; assign a task with that due date to a tailor | Owner sees **Garment overdue**; tailor sees only **Your task is overdue**, without the customer name |
+| NTF-04 | Mark a garment ready while a balance is due | **Garment ready** and, once the order is ready, **Payment pending** (only for users who record payments) |
+| NTF-05 | Schedule a trial for tomorrow | **Upcoming trial** for production users |
+| NTF-06 | Two users: one marks all as read | The other user's alerts stay unread |
+
+### 5.24 Upgrade and regression (REG)
 
 Run when upgrading an existing installation (for example the development database) to this build.
 
 | ID | Steps | Expected result |
 |---|---|---|
-| REG-01 | Back up the database, stop the old backend, start the new one | The backend log shows Flyway migrating the schema to version 3 (production), then "Started BmsApplication" |
+| REG-01 | Back up the database, stop the old backend, start the new one | The backend log shows Flyway migrating the schema to version 4 (inventory notifications), then "Started BmsApplication" |
 | REG-02 | Open existing customers, measurement profiles, orders, receipts and job cards | Unchanged |
 | REG-03 | Existing garments in production | Same status and history; no tasks until someone adds them; board shows them in their stage |
 | REG-04 | Move an existing garment with the status buttons | Works as before |
-| REG-05 | Roles & permissions | Customised role permissions are kept; the three new production permissions are granted to the default roles as in [§ 3](#3-role-and-access-matrix) |
+| REG-05 | Roles & permissions | Customised role permissions are kept; new production and inventory permissions are granted to the default roles as in [§ 3](#3-role-and-access-matrix) |
 
 ---
 
@@ -445,11 +472,11 @@ Run when upgrading an existing installation (for example the development databas
 Run these before manual testing; manual testing then concentrates on look and feel, usability and real devices.
 
 ```powershell
-# Backend: 50 unit + API integration tests (needs the disposable threads_knots_test database; it is wiped)
+# Backend: 52 unit + API integration tests (needs the disposable threads_knots_test database; it is wiped)
 $env:TNK_TEST_DB_URL      = 'jdbc:postgresql://127.0.0.1:5432/threads_knots_test'
 $env:TNK_TEST_DB_USER     = 'threads_knots'
 $env:TNK_TEST_DB_PASSWORD = '<password>'
-mvn -f backend\pom.xml test            # expect: Tests run: 50, Failures: 0 … BUILD SUCCESS
+mvn -f backend\pom.xml test            # expect: Tests run: 52, Failures: 0 … BUILD SUCCESS
 
 # Frontend static checks and build
 cd frontend
@@ -457,12 +484,13 @@ npm run typecheck; npm run lint; npm run build
 
 # Browser end-to-end tests (backend and frontend running)
 $env:E2E_EMAIL = '<owner email>'; $env:E2E_PASSWORD = '<owner password>'
-npm run test:e2e                       # expect: 12 passed
+npm run test:e2e                       # expect: 13 passed
 ```
 
 The automated suites already cover: sign-in safety, RBAC, customers, templates, measurement versions and comparison,
 order snapshots, garment lifecycle, payments, attachments, production tasks, tailor scoping, trials, alterations,
-quality checks, optional stages and the rules that stop open work outliving a garment. See the
+quality checks, optional stages, the rules that stop open work outliving a garment, stock movements and
+notifications. See the
 [developer guide](./developer-guide.md#testing) for the full list.
 
 ---

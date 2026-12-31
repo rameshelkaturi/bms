@@ -1,6 +1,6 @@
 # Implementation status
 
-Status as of **23 December 2026**, compared against the
+Status as of **31 December 2026**, compared against the
 [FRS & UX Blueprint v1.1](../Threads_and_Knots_BMS_FRS_UX_Blueprint_v1.0.docx) (requirement IDs `FR-0xx`, `UX-xx`,
 `NFR-xx`, `AC-xx`, `MR-xx`, `WF-xx`) and the [SRS v1.1](../requirements.docx) (modules, tables, APIs, sprints).
 
@@ -16,11 +16,13 @@ assignment, workload, production board, tailor workspace, trials, alterations an
 an audit log. The app is English-only.
 
 **Phase 4 has started with payment history and printable per-payment receipts.** Estimates, invoices, tax, refunds,
-expenses and gateways are still outstanding, as are Phase 5 operations and Phase 6 release hardening.
+expenses and gateways are still outstanding.
+**Phase 5 has started with inventory and in-app notifications**: suppliers, fabric and accessory stock, purchase
+receipts, usage and adjustments, and permission-filtered alerts. Ready-made sales, external messaging, reports and
+settings are outstanding, as is Phase 6 release hardening.
 With Phase 3, Release 1 (SRS Sprint 4) is functionally complete:
 orders can be booked, made garment by garment by assigned tailors, fitted, altered, inspected, paid for and
-delivered. Of the SRS's 13 functional modules, 5 are done, 6 are partly done and 2 (inventory and notifications)
-haven't started.
+delivered. Of the SRS's 13 functional modules, 6 are done and 7 are partly done.
 
 | Area | Status | Notes |
 |---|---|---|
@@ -28,20 +30,27 @@ haven't started.
 | Roadmap Phase 2: Orders & design | ✅ | Order wizard, multiple garments, design details, measurement snapshots, garment status lifecycle, advance/part payments, receipts, job cards, reference files |
 | Roadmap Phase 3: Production | ✅ | Configurable stages (optional Embroidery / external work and Trial), cutting/stitching/embroidery/alteration/finishing tasks, tailor assignment with history, workload, production board, tailor workspace, trials calendar, alterations, quality checks |
 | Roadmap Phase 4: Finance | 🟡 | Order payment history and printable receipts for individual payments; estimates, invoices, tax, refunds, expenses and gateways are outstanding |
-| Roadmap Phase 5: Operations | ❌ | |
+| Roadmap Phase 5: Operations | 🟡 | Inventory, suppliers, purchase receipts and in-app notifications; ready-made sales, external messaging, reports, full dashboard and settings are outstanding |
 | Roadmap Phase 6: Hardening | 🟡 | Phases 1–3 are hardened (security, tests, English-only, responsive); release work is outstanding |
 
 ### What exists in the code
 
 | Item | Count |
 |---|---|
-| REST endpoints | 76 operations under `/api/v1`: the 37 Phase 1 endpoints, 18 order endpoints, and 21 production endpoints (board, tasks, assignment, task status, workloads, trial calendar, tailor workspace and its files, stage settings, garment production view, trials, alterations, quality checks) |
-| Database tables | 29: the 15 Phase 1 tables (`roles`, `permissions`, `role_permissions`, `staff_users`, `audit_events`, `customers`, `customer_addresses`, `garment_types`, `measurement_templates`, `measurement_fields`, `measurement_profiles`, `measurement_versions`, `measurement_values`, 2 Spring Session tables), the 8 order tables (`order_number_counters`, `orders`, `order_items`, `order_item_measurement_snapshots`, `order_item_measurement_values`, `order_item_status_history`, `order_payments`, `order_attachments`) and the 6 production tables (`production_stages`, `production_tasks`, `production_task_events`, `trial_appointments`, `alteration_records`, `quality_checks`) |
-| Flyway migrations | 3 (`V1__foundation.sql` English-only baseline, `V2__orders.sql`, `V3__production.sql`) |
-| Frontend screens | 28 routes: login, change password, dashboard, customers (list, new, detail), measurement profile, orders (list, new-order wizard, detail, garment detail, order receipt, payment receipt, job card), production (board, tasks, tailors, tailor workload, trials), my work (list, job), garment templates (list, editor), production stages, staff, roles, audit log, my account |
-| Code size | Backend 99 Java files / ~11,100 lines · frontend 75 files / ~12,300 lines · SQL ~890 lines (physical lines, including blanks) |
-| Automated tests | 50 backend (unit + PostgreSQL integration), 12 Playwright end-to-end, plus the 39-check API smoke test and 73-check role matrix used when verifying Phase 2. Manual test cases are in [tester-guide.md](./tester-guide.md) |
+| REST endpoints | 92 operations under `/api/v1`, including 12 inventory and 3 notification operations (see [openapi.json](./openapi.json)) |
+| Database tables | 34: the 15 Phase 1 tables (`roles`, `permissions`, `role_permissions`, `staff_users`, `audit_events`, `customers`, `customer_addresses`, `garment_types`, `measurement_templates`, `measurement_fields`, `measurement_profiles`, `measurement_versions`, `measurement_values`, 2 Spring Session tables), the 8 order tables (`order_number_counters`, `orders`, `order_items`, `order_item_measurement_snapshots`, `order_item_measurement_values`, `order_item_status_history`, `order_payments`, `order_attachments`), the 6 production tables (`production_stages`, `production_tasks`, `production_task_events`, `trial_appointments`, `alteration_records`, `quality_checks`) and the 5 inventory and notification tables (`suppliers`, `inventory_items`, `purchase_receipts`, `inventory_transactions`, `notification_reads`) |
+| Flyway migrations | 4 (`V1__foundation.sql` English-only baseline, `V2__orders.sql`, `V3__production.sql`, `V4__inventory_notifications.sql`) |
+| Frontend screens | 33 routes: login, change password, dashboard, customers (list, new, detail), measurement profile, orders (list, new-order wizard, detail, garment detail, order receipt, payment receipt, job card), production (board, tasks, tailors, tailor workload, trials), my work (list, job), inventory (stock items, item detail, suppliers, purchases), notifications, garment templates (list, editor), production stages, staff, roles, audit log, my account |
+| Code size | Backend 104 Java files / ~12,300 lines · frontend 83 files / ~13,800 lines · SQL ~1,020 lines (physical lines, including blanks) |
+| Automated tests | 52 backend (unit + PostgreSQL integration), 13 Playwright end-to-end, plus the 39-check API smoke test and 73-check role matrix used when verifying Phase 2. Manual test cases are in [tester-guide.md](./tester-guide.md) |
 | Builds | Backend `mvn test` clean with 0 compiler warnings; frontend typecheck, lint and production build clean |
+
+### Inventory and notifications verification (31 December 2026)
+
+- **Regression:** all 50 earlier backend tests and all 12 earlier end-to-end tests pass, alongside 2 new backend
+  tests and 1 new end-to-end test.
+- **Upgrade:** a database at V3 with test data was upgraded to V4. Every existing business row was unchanged; only
+  the 2 new permissions, 5 default grants and the 5 new empty tables were added.
 
 ### Phase 3 verification (23 December 2026)
 
@@ -69,8 +78,8 @@ haven't started.
 | FR-08 | Production management | ✅ | Configurable stages, separate cutting/stitching/embroidery/alteration/finishing tasks with start and completion times, trial feedback, alteration tasks, production history, tailor workloads, overdue highlighting, transitions validated by the server |
 | FR-09 | Employee management | 🟡 | Tailor assignments, assignment history and workload done. Missing: attendance, piece-rate, skill tags |
 | FR-10 | Billing and payments | 🟡 | Item pricing, discount, advance/part/final payments with derived balance and printable per-payment receipts. Missing: invoices, tax, refunds, gateways |
-| FR-11 | Inventory | ❌ | |
-| FR-12 | Notifications | ❌ | |
+| FR-11 | Inventory | ✅ | Fabric and accessory stock with SKU, units, reorder levels, suppliers, purchase receipts, usage (optionally per garment), adjustments and movement history |
+| FR-12 | Notifications | 🟡 | In-app alerts done. Email, WhatsApp and SMS are missing (they need a provider and consent rules) |
 | FR-13 | Dashboard and reports | 🟡 | Dashboard shows customer, measurement, order and production KPIs (garments by stage, open/unassigned/overdue tasks, trials today and this week) and each tailor's own work, all permission-filtered. Revenue and payment KPIs and all reports are missing |
 
 ## 3. FRS functional requirements (Blueprint §5)
@@ -96,14 +105,14 @@ haven't started.
 | FR-017 | Quality control | ✅ | Checklist results, defects, rework decision (fail → alteration), reviewer and timestamp; every move to Ready from Quality check has a record |
 | FR-018 | Billing (estimates, invoices, tax) | ❌ | |
 | FR-019 | Payments ledger | 🟡 | Append-only advance, part and final payments, with order-level history, derived balances and printable receipts. Refunds and gateway integration are outstanding |
-| FR-020 | Inventory | ❌ | |
-| FR-021 | Supplier / purchase | ❌ | |
+| FR-020 | Inventory | ✅ | Items, SKU, units, stock receipts, consumption, adjustments, reorder threshold and append-only movement history; stock can't go negative |
+| FR-021 | Supplier / purchase | ✅ | Supplier details and purchase receipts (bill number, date, cost per unit) linked to the stock movements they create |
 | FR-022 | Staff | 🟡 | Profile, role, active status and assignments done. Missing: skill tags, attendance, piece-rate |
-| FR-023 | Notifications | ❌ | |
+| FR-023 | Notifications | 🟡 | In-app alerts for due and overdue garments, delayed tasks, today's and tomorrow's trials, ready garments, low stock, pending payments and tailors' own tasks, with per-user read state. External (opt-in) messaging is missing |
 | FR-024 | Reports | ❌ | A live tailor workload screen exists (Phase 3); reports and exports come in Phase 5 |
 | FR-025 | Language (English-only) | ✅ | See [english-only.md](./english-only.md) |
-| FR-026 | Audit | ✅ | Customers, addresses, measurements, templates, orders, snapshots, garment status, payments, production tasks and assignments, trials, alterations, quality checks, production stages, staff, roles and sign-ins, with actor, timestamp and before/after snapshots |
-| FR-027 | Search, filter, sort, pagination | ✅ | Server-side for customers, staff and audit log |
+| FR-026 | Audit | ✅ | Customers, addresses, measurements, templates, orders, snapshots, garment status, payments, production tasks and assignments, trials, alterations, quality checks, production stages, stock items, suppliers, stock movements, staff, roles and sign-ins, with actor, timestamp and before/after snapshots |
+| FR-027 | Search, filter, sort, pagination | ✅ | Server-side for customers, staff, audit log and stock items; movement history and purchases are paginated |
 | FR-028 | Attachments | 🟡 | Order and garment files (JPG/PNG/WebP/PDF, content-checked, 10 MB) on server storage; tailors see their garment's files through their own tasks only. Customer and trial attachments still missing |
 | FR-029 | Ready-made sales | ❌ | |
 | FR-030 | Configuration | 🟡 | Garment types, templates and production stages done. Missing: payment methods, business settings |
@@ -128,8 +137,8 @@ haven't started.
 | ID | Screen | Status | Notes |
 |---|---|---|---|
 | UX-01 | Login | 🟡 | Branding, validation, responsive layout, safe redirect. Missing: password-visibility toggle; "forgot password" is a hint to ask the Owner, with no self-service reset |
-| UX-02 | Application shell | 🟡 | Collapsible sidebar, mobile drawer, header, breadcrumbs, global customer search, user menu, permission-filtered navigation. Missing: notifications |
-| UX-03 | Dashboard | 🟡 | Customer, measurement, order and production metrics (garments by stage, open, unassigned and overdue tasks, trials today and this week), plus "My work" figures for tailors. Revenue and stock are missing |
+| UX-02 | Application shell | ✅ | Collapsible sidebar, mobile drawer, header, breadcrumbs, global customer search, notifications, user menu, permission-filtered navigation |
+| UX-03 | Dashboard | 🟡 | Customer, measurement, order and production metrics (garments by stage, open, unassigned and overdue tasks, trials today and this week), a low-stock link, plus "My work" figures for tailors. Revenue is missing |
 | UX-04 | Customer list | ✅ | Includes order count, last order and balance for users who may see orders |
 | UX-05 | Customer profile | 🟡 | 4 of 8 tabs (Overview, Measurements, Orders, Activity) |
 | UX-06 | Measurement workspace | 🟡 | Template-driven fields, units, fit context, date, notes, new version, history, compare, validation. Missing: image references |
@@ -139,7 +148,7 @@ haven't started.
 | UX-10 | Production board | ✅ | A column per enabled stage, filters by garment, priority, tailor, overdue and search, garment cards with due date, priority, overdue flag, tailors and next trial, and controlled status moves |
 | UX-11 | Tailor workspace | ✅ | Mobile-first My work (open, today, overdue, completed) and job view: design, read-only measurement snapshot, instructions, reference photos, due date and start/hold/resume/finish. No customer names, prices or payments |
 | UX-12 | Trial calendar | 🟡 | Agenda list by day for a week or month, with status filter; feedback, approval, alteration and re-trial are recorded from the garment page. Missing: month grid view |
-| UX-13 | Inventory | ❌ | |
+| UX-13 | Inventory | ✅ | Item list with search and low-stock filter, item page with stock level and movement history, suppliers, purchase receipts, use and adjustment flows |
 | UX-14 | Billing | ❌ | |
 | UX-15 | Reports | ❌ | |
 | UX-16 | Users & roles | ✅ | Staff list, role assignment, permission matrix, activation, audit trail |
@@ -204,11 +213,12 @@ and refunds come with Phase 4.
 (`customers`, `customer_addresses`), measurements (`garment_types` plus templates, fields, profiles, versions, values),
 orders (orders, order items with design columns, measurement snapshots and values, status history, payments,
 attachments), production (`production_stages`, `production_tasks`, `production_task_events`, `trial_appointments`,
-`alteration_records`, `quality_checks`) and governance (`audit_events`, sessions). See [database.md](./database.md).
+`alteration_records`, `quality_checks`), inventory (`suppliers`, `inventory_items`, `inventory_transactions`,
+`purchase_receipts`), notification read state (`notification_reads`) and governance (`audit_events`, sessions). See
+[database.md](./database.md).
 
-**Not built yet:** finance (invoices, invoice items, gateway transactions, refunds, expenses), inventory (items,
-transactions, suppliers, purchase orders), notifications and templates, application settings, staff profiles and
-attendance.
+**Not built yet:** finance (invoices, invoice items, gateway transactions, refunds, expenses), notification templates
+(needed for external messaging), application settings, staff profiles and attendance.
 
 Deliberate differences from the SRS's suggested design (documented, can be revisited):
 
@@ -224,6 +234,8 @@ Deliberate differences from the SRS's suggested design (documented, can be revis
 | `production_history` (task status changes only) | `production_task_events` (creation, assignment and status changes) plus the existing garment `order_item_status_history` | Keeps assignment history (FR-014) and garment stage history separately |
 | `trial_sessions`, `alterations` | `trial_appointments`, `alteration_records` | Blueprint §11 names; trials and alterations also link to each other and to quality checks |
 | Fixed stage list | Fixed lifecycle codes with optional stages switched on or off in `production_stages` | Keeps the server's transition matrix and reports reliable while allowing optional stages |
+| `notifications` table | Alerts computed from live data; only read state stored in `notification_reads` | Alerts clear themselves once resolved and no background job is needed. A stored table will be needed for external messages |
+| Purchase orders (Blueprint §11) | Purchase receipts of goods received | FR-020/021 ask for receipts and purchase records; ordering ahead isn't specified yet |
 
 ## 9. API coverage (SRS §4)
 
@@ -247,8 +259,8 @@ Deliberate differences from the SRS's suggested design (documented, can be revis
 | 3 Order management | ✅ | Booking, design attachments, walk-in and online channels, order timeline, pending orders |
 | 4 Production management | ✅ | Production board, cutting/stitching (and embroidery, alteration, finishing) tasks, tailor assignments and workload, trial management, alterations and quality checks. Release 1 scope is complete |
 | 5 Billing and payments | 🟡 | Payment history and printable per-payment receipts available; estimates, invoices, tax, refunds, expenses and gateways pending |
-| 6 Inventory and notifications | ❌ | |
-| 7 Dashboard and reports | 🟡 | Dashboard has order and production KPIs and a live tailor workload screen; reports not started |
+| 6 Inventory and notifications | 🟡 | Fabric and accessory stock, stock transactions, suppliers, purchases and in-app notifications done. Email and the WhatsApp/SMS integration foundation are missing |
+| 7 Dashboard and reports | 🟡 | Dashboard has order and production KPIs, a low-stock link and a live tailor workload screen; reports not started |
 | 8 Hardening and deployment | 🟡 | Testing, security review and responsive checks done for Phases 1–3; deployment and backup validation outstanding |
 
 ## 11. What needs to be implemented
@@ -259,15 +271,14 @@ In the order the roadmap and dependencies require:
    attributes, and estimates/quotations (planned for billing).
 2. ✅ **Phase 3 – Production** (Sprint 4) is complete, which completes Release 1. Remaining production-related
    items: a month-grid view for the trial calendar, trial photo attachments, renaming or adding custom production
-   stages (stage codes are fixed; optional ones can be switched on or off), staff skill tags to guide assignment,
-   and production notifications (due dates, delayed work, upcoming trials) with Phase 5.
+   stages (stage codes are fixed; optional ones can be switched on or off) and staff skill tags to guide assignment.
 3. **Phase 4 – Finance** (Sprint 5): the existing advance/part/final ledger now has a printable receipt for each
    recorded payment. Remaining work: estimates, numbered tax/GST invoices with PDF export, refunds that feed the
    server-calculated balances (AC-09), expenses, and Razorpay/Stripe with signature and webhook verification and idempotency.
-4. **Phase 5 – Operations** (Sprints 6–7): inventory and suppliers with stock movements and purchase receipts,
-   ready-made sales (FR-029, WF-04), notifications (in-app first, then opt-in email/WhatsApp/SMS), reports (UX-15,
-   including production backlog and tailor performance), the full dashboard (UX-03) and settings (UX-17). Tailor
-   attendance and piece-rate (FR-022) depend on the tailor payment decision below.
+4. **Phase 5 – Operations** (Sprints 6–7): inventory, suppliers, purchase receipts and in-app notifications are done.
+   Remaining: ready-made sales (FR-029, WF-04), opt-in email/WhatsApp/SMS (needs a provider and consent rules),
+   reports (UX-15, including inventory, production backlog and tailor performance), the full dashboard (UX-03) and
+   settings (UX-17). Tailor attendance and piece-rate (FR-022) depend on the tailor payment decision below.
 5. **Phase 6 – Hardening** (Sprint 8): CI pipeline with dependency scanning, frontend component and accessibility tests,
    load testing, a verified Docker deployment with HTTPS, automated backups with a tested restore, and tablet testing.
 
@@ -295,11 +306,15 @@ In the order the roadmap and dependencies require:
 
 ## 13. Known risks and notes
 
-- **Not yet production-ready as a full product:** Phases 1–3 exist, so orders, garment tracking, production and
-  payments work. Invoices with tax, inventory, notifications and reports don't exist yet.
-- **Upgrading an existing database** applies `V3__production.sql` on the next backend start. Roles whose permissions
-  were customised keep their customisation; the Owner should check the new production permissions in
-  **Roles & permissions**. Garments already in production have no tasks until someone adds them.
+- **Not yet production-ready as a full product:** orders, garment tracking, production, payments, inventory and
+  in-app notifications work. Invoices with tax, ready-made sales, external messaging and reports don't exist yet.
+- **Upgrading an existing database** applies any pending migrations (up to `V4__inventory_notifications.sql`) on the
+  next backend start. Roles whose permissions were customised keep their customisation; the Owner should check the
+  new production and inventory permissions in **Roles & permissions**. Garments already in production have no tasks
+  until someone adds them.
+- **Stock starts empty.** Enter opening quantities with **Adjust** on each item.
+- **Notifications refresh when a user moves between pages**, not on a timer, so an idle tab doesn't keep the session
+  alive. Each alert type shows at most 50 entries.
 - **Tailors see customer codes, not names**, unless their role is given `CUSTOMER_VIEW`. Confirm this suits trials
   handled by tailors.
 - **Attachment files live on the server's disk** (`TNK_ATTACHMENTS_DIR`); include that folder in backups.

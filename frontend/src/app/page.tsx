@@ -97,6 +97,11 @@ export default function DashboardPage() {
               )}
             </p>
           )}
+          {data.lowStockItems != null && data.lowStockItems > 0 && (
+            <p className="text-sm">
+              <Link href="/inventory?lowStock=true" className="text-danger-700 hover:underline">{`${data.lowStockItems} stock item(s) at or below reorder level`}</Link>
+            </p>
+          )}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {data.activeCustomers != null && (
               <Kpi icon="customers" label="Active customers" value={formatNumber(data.activeCustomers)} href="/customers" />

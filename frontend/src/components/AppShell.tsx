@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { bmsApi, useLogoutMutation } from "@/lib/api";
+import { bmsApi, useLogoutMutation, useNotificationsQuery } from "@/lib/api";
 import { can } from "@/lib/auth";
 import { initials } from "@/lib/format";
 import { useAppDispatch, useAppSelector } from "@/lib/store";
@@ -43,6 +43,14 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/production/trials", label: "Trials", icon: "calendar", permission: "PRODUCTION_VIEW" },
       { href: "/settings/garments", label: "Garment templates", icon: "template", permission: "CATALOGUE_MANAGE" },
       { href: "/settings/production", label: "Production stages", icon: "template", permission: "CATALOGUE_MANAGE" },
+    ],
+  },
+  {
+    group: "Inventory",
+    items: [
+      { href: "/inventory", label: "Stock items", icon: "box", permission: "INVENTORY_VIEW" },
+      { href: "/inventory/suppliers", label: "Suppliers", icon: "customers", permission: "INVENTORY_VIEW" },
+      { href: "/inventory/receipts", label: "Purchases", icon: "clipboard", permission: "INVENTORY_MANAGE" },
     ],
   },
   {
@@ -144,6 +152,35 @@ function GlobalSearch() {
         className="h-10 w-full rounded-lg border border-charcoal-200 bg-white pl-10 pr-3 text-sm placeholder:text-charcoal-300 focus:border-wine-400 focus:outline-none focus:ring-2 focus:ring-wine-200"
       />
     </form>
+  );
+}
+
+/** Refetches on navigation instead of polling, so an idle tab never keeps the session alive. */
+function NotificationBell() {
+  const pathname = usePathname();
+  const { data, refetch } = useNotificationsQuery();
+  const lastPath = useRef(pathname);
+
+  useEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    refetch();
+  }, [pathname, refetch]);
+
+  const unread = data?.unreadCount ?? 0;
+  return (
+    <Link
+      href="/notifications"
+      aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+      className="relative rounded-lg p-2 text-charcoal-600 hover:bg-champagne-100"
+    >
+      <Icon name="bell" />
+      {unread > 0 && (
+        <span aria-hidden="true" className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-danger-600 px-1 text-center text-[10px] font-semibold leading-4 text-white">
+          {unread > 99 ? "99+" : unread}
+        </span>
+      )}
+    </Link>
   );
 }
 
@@ -267,6 +304,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </button>
           {can(me, "CUSTOMER_VIEW") ? <GlobalSearch /> : <div className="flex-1" />}
           <div className="ml-auto flex items-center gap-2">
+            <NotificationBell />
             <UserMenu me={me} />
           </div>
         </header>

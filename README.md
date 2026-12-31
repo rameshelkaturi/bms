@@ -13,8 +13,8 @@ This repository delivers **Phase 1 – Foundation**, **Phase 2 – Orders & desi
 - production management: configurable stages, cutting/stitching/embroidery/alteration tasks with tailor assignment
   and workload, a production board, a tailor workspace, trials, alterations and quality checks.
 
-Phase 4 has started with printable receipts for individual payments. Invoices, refunds, inventory and reporting
-remain on the [roadmap](#roadmap).
+Phase 4 has started with printable receipts for individual payments, and Phase 5 with inventory and in-app
+notifications. Invoices, refunds, ready-made sales and reports remain on the [roadmap](#roadmap).
 
 | Layer | Technology |
 |---|---|
@@ -28,7 +28,7 @@ remain on the [roadmap](#roadmap).
 - **Sign-in and sessions**: server-side sessions stored in PostgreSQL, CSRF protection, login lockout after
   repeated failures, forced password change for new or reset accounts, and immediate revocation when a staff
   member's role, status or password changes.
-- **Roles and permissions**: Owner, Manager, Designer and Tailor roles with eighteen permissions. The Owner can tune
+- **Roles and permissions**: Owner, Manager, Designer and Tailor roles with twenty permissions. The Owner can tune
   non-owner roles; owner-only permissions can't be delegated.
 - **Staff administration**: create, edit and deactivate staff, and reset passwords. The last active Owner is protected.
 - **Customers**: register, search (name, mobile, email, code), filter and sort; multiple addresses;
@@ -89,6 +89,17 @@ remain on the [roadmap](#roadmap).
   it to alteration. Every move out of Quality check has an inspection record.
 - **Integration**: production panels on the garment page, assigned work on the job card, production and "my work"
   KPIs on the dashboard, and every production event on the order timeline and audit log.
+
+## Inventory and notifications (Phase 5, part 1)
+
+- **Stock items**: fabrics and accessories with SKU, unit, reorder level and preferred supplier. Stock changes only
+  through purchases, usage (optionally linked to a garment) and adjustments with a reason; it can't go negative, and
+  the history is append-only.
+- **Suppliers and purchases**: supplier contacts, and purchase receipts with bill number and costs that add stock.
+  The same supplier bill can't be entered twice. Costs are visible only to users who manage inventory.
+- **Notifications**: a header bell and page with alerts for due, overdue and ready garments, delayed tasks, trials,
+  pending payments, low stock and a tailor's own tasks. Each user sees only what their permissions allow and keeps
+  their own read state; alerts disappear once resolved. Email, WhatsApp and SMS aren't built yet.
 
 ## Quick start (local development)
 
@@ -169,4 +180,4 @@ bms/
 | 2 – Orders & design ✅ | Order wizard, multiple garments, design details, measurement snapshots, garment status lifecycle, advance/part payments, receipts, job cards, reference files |
 | 3 – Production ✅ | Configurable stages, cutting/stitching/embroidery/alteration tasks, tailor assignment and workload, production board, tailor workspace, trials calendar, alterations, QC records |
 | 4 – Billing | Printable per-payment receipts delivered; estimates, tax/GST invoices, refunds, payment gateways and expenses pending |
-| 5 – Inventory & reports | Fabric/stock, suppliers, ready-made sales, notifications, business reports, exports |
+| 5 – Inventory & reports | Fabric/stock, suppliers, purchases and in-app notifications delivered; ready-made sales, external messaging, business reports and exports pending |

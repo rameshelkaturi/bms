@@ -16,7 +16,9 @@ export type Permission =
   | "PAYMENT_MANAGE"
   | "PRODUCTION_VIEW"
   | "PRODUCTION_MANAGE"
-  | "PRODUCTION_OWN_WORK";
+  | "PRODUCTION_OWN_WORK"
+  | "INVENTORY_VIEW"
+  | "INVENTORY_MANAGE";
 
 export type RoleCode = "OWNER" | "MANAGER" | "DESIGNER" | "TAILOR" | (string & {});
 
@@ -299,6 +301,7 @@ export interface RoleMatrix {
 }
 
 export interface DashboardSummary {
+  lowStockItems?: number;
   activeCustomers?: number;
   newCustomersLast30Days?: number;
   measurementVersionsLast30Days?: number;
@@ -787,3 +790,135 @@ export interface AlterationPlan {
   dueDate?: string;
   assigneeId?: number;
 }
+
+// ---- Inventory ----
+
+export type InventoryCategory = "FABRIC" | "ACCESSORY";
+export type InventoryUnit = "METRE" | "GRAM" | "PIECE" | "ROLL" | "SPOOL" | "PACKET";
+export type StockMovementType = "RECEIPT" | "CONSUMPTION" | "ADJUSTMENT";
+
+export interface Supplier {
+  id: number;
+  name: string;
+  contactName?: string;
+  mobile?: string;
+  email?: string;
+  address?: string;
+  notes?: string;
+  active: boolean;
+  rowVersion: number;
+}
+
+export interface SupplierInput {
+  name: string;
+  contactName?: string;
+  mobile?: string;
+  email?: string;
+  address?: string;
+  notes?: string;
+  active?: boolean;
+  rowVersion?: number;
+}
+
+export interface InventoryItem {
+  id: number;
+  sku: string;
+  name: string;
+  category: InventoryCategory;
+  unit: InventoryUnit;
+  reorderLevel: number;
+  stockQuantity: number;
+  lowStock: boolean;
+  supplierId?: number;
+  supplierName?: string;
+  notes?: string;
+  active: boolean;
+  updatedAt: string;
+  rowVersion: number;
+}
+
+export interface InventoryItemInput {
+  sku: string;
+  name: string;
+  category: InventoryCategory;
+  unit: InventoryUnit;
+  reorderLevel: number;
+  supplierId?: number;
+  notes?: string;
+  active?: boolean;
+  rowVersion?: number;
+}
+
+export interface InventoryItemParams {
+  q?: string;
+  category?: InventoryCategory | "";
+  status?: StatusFilter;
+  lowStock?: boolean;
+  page?: number;
+  size?: number;
+}
+
+export interface StockMovement {
+  id: number;
+  type: StockMovementType;
+  quantity: number;
+  balanceAfter: number;
+  unitCost?: number;
+  receiptId?: number;
+  supplierName?: string;
+  billNumber?: string;
+  garmentCode?: string;
+  orderId?: number;
+  orderItemId?: number;
+  reason?: string;
+  actorName: string;
+  occurredAt: string;
+}
+
+export interface PurchaseReceipt {
+  id: number;
+  supplierId: number;
+  supplierName: string;
+  billNumber?: string;
+  receivedDate: string;
+  notes?: string;
+  totalCost: number;
+  createdByName: string;
+  createdAt: string;
+  lines: { itemId: number; sku: string; itemName: string; unit: InventoryUnit; quantity: number; unitCost?: number }[];
+}
+
+export interface PurchaseReceiptInput {
+  supplierId: number;
+  billNumber?: string;
+  receivedDate: string;
+  notes?: string;
+  lines: { itemId: number; quantity: number; unitCost?: number }[];
+}
+
+// ---- Notifications ----
+
+export interface AppNotification {
+  key: string;
+  type:
+    | "TASK_OVERDUE"
+    | "TASK_ASSIGNED"
+    | "GARMENT_OVERDUE"
+    | "GARMENT_DUE_SOON"
+    | "WORK_DELAYED"
+    | "TRIAL_DUE"
+    | "GARMENT_READY"
+    | "PAYMENT_PENDING"
+    | "LOW_STOCK";
+  severity: "DANGER" | "WARNING" | "INFO";
+  title: string;
+  message: string;
+  href: string;
+  read: boolean;
+}
+
+export interface NotificationFeed {
+  items: AppNotification[];
+  unreadCount: number;
+}
+

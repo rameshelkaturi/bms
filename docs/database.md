@@ -11,16 +11,18 @@ serves English text only.
 | V1 | `V1__foundation.sql` | English-only baseline: roles and permissions, staff, sessions, audit log, customers and addresses, garment catalogue, measurement templates, profiles and immutable versions, seed catalogue |
 | V2 | `V2__orders.sql` | Orders and design (additive only): 5 new permissions and their default grants, `order_number_counters`, `orders`, `order_items`, `order_item_measurement_snapshots`, `order_item_measurement_values`, `order_item_status_history`, `order_payments`, `order_attachments`, and the triggers that protect snapshots, history and payments |
 | V3 | `V3__production.sql` | Production (additive): 3 new permissions (`PRODUCTION_VIEW`, `PRODUCTION_MANAGE`, `PRODUCTION_OWN_WORK`) and their default grants, `production_stages` (seeded; Embroidery off, Trial on), `production_tasks`, `production_task_events`, `trial_appointments`, `alteration_records`, `quality_checks`, append-only triggers for task events and quality checks, and the `order_items.status` check widened to allow `EMBROIDERY` |
+| V4 | `V4__inventory_notifications.sql` | Inventory and notifications (additive only): permissions `INVENTORY_VIEW` and `INVENTORY_MANAGE` with default grants (Owner and Manager both, Designer view), `suppliers`, `inventory_items`, `purchase_receipts`, `inventory_transactions`, `notification_reads`, and append-only triggers for purchase receipts and stock movements |
 
 The migration folder was regenerated from scratch as a single English-only baseline (see
 [below](#english-only-baseline)). From now on, migrations are forward-only: never edit an applied migration; add
-`V4__…` and so on.
+`V5__…` and so on.
 
 Upgrading an existing database to V2 changes no existing rows apart from inserting the new permission grants. This
 was verified on a copy of the development database: every business-data fingerprint was identical before and after.
 Upgrading to V3 likewise changes no existing rows: it adds permission grants and stage rows, creates the new tables,
 and replaces the `order_items_status_check` constraint with one that also allows `EMBROIDERY`. Garments already in
-production keep their status and history; they simply have no tasks until someone adds them.
+production keep their status and history; they simply have no tasks until someone adds them. Upgrading to V4 only
+adds permissions, grants and empty tables; stock starts empty, so enter opening quantities as adjustments.
 
 ## Entity relationship diagram
 
@@ -315,6 +317,46 @@ erDiagram
   alteration per garment.
 - Indexes cover tasks by assignee and status, by status and due date, and trials by time, for the board, workloads
   and calendar.
+
+### Inventory and notifications (V4)
+
+```mermaid
+erDiagram
+    suppliers ||--o{ inventory_items : "preferred for"
+    suppliers ||--o{ purchase_receipts : bills
+    purchase_receipts ||--o{ inventory_transactions : "received in"
+    inventory_items ||--o{ inventory_transactions : moves
+    order_items |o--o{ inventory_transactions : "used for"
+    staff_users ||--o{ notification_reads : read
+    inventory_items {
+        bigint id PK
+        varchar sku UK
+        varchar category "FABRIC, ACCESSORY"
+        varchar unit
+        numeric reorder_level
+        numeric stock_quantity "never negative"
+        timestamptz low_stock_since
+    }
+    inventory_transactions {
+        bigint id PK
+        bigint item_id FK
+        varchar transaction_type "RECEIPT, CONSUMPTION, ADJUSTMENT"
+        numeric quantity "signed change"
+        numeric balance_after
+        numeric unit_cost
+        bigint receipt_id FK
+        bigint order_item_id FK
+        varchar reason
+    }
+    notification_reads {
+        bigint staff_id PK
+        varchar notification_key PK
+    }
+```
+
+- `purchase_receipts` and `inventory_transactions` are append-only (triggers reject `UPDATE` and `DELETE`).
+- `stock_quantity` is updated with each movement under a row lock on the item.
+- Notifications themselves aren't stored; they are computed from live data.
 
 ## English-only baseline
 

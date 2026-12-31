@@ -4,6 +4,8 @@ import type {
   ContactChannel,
   CustomerSource,
   DataType,
+  InventoryCategory,
+  InventoryUnit,
   ItemStatus,
   OrderChannel,
   OrderPriority,
@@ -13,6 +15,7 @@ import type {
   PaymentType,
   Permission,
   QcResult,
+  StockMovementType,
   TaskEventType,
   TaskStatus,
   TaskType,
@@ -72,6 +75,7 @@ export const MODULE_LABELS: Record<string, string> = {
   ORDERS: "Orders",
   PRODUCTION: "Production",
   BILLING: "Billing",
+  INVENTORY: "Inventory",
   CONFIGURATION: "Configuration",
   ADMINISTRATION: "Administration",
 };
@@ -95,7 +99,39 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   PRODUCTION_VIEW: "View production board & workloads",
   PRODUCTION_MANAGE: "Plan production: tasks, trials, alterations, quality checks",
   PRODUCTION_OWN_WORK: "Take tailoring work (My work)",
+  INVENTORY_VIEW: "View inventory & suppliers",
+  INVENTORY_MANAGE: "Manage stock, suppliers & purchases",
 };
+
+export const INVENTORY_CATEGORY_LABELS: Record<InventoryCategory, string> = {
+  FABRIC: "Fabric",
+  ACCESSORY: "Accessory",
+};
+
+export const UNIT_LABELS: Record<InventoryUnit, string> = {
+  METRE: "Metres",
+  GRAM: "Grams",
+  PIECE: "Pieces",
+  ROLL: "Rolls",
+  SPOOL: "Spools",
+  PACKET: "Packets",
+};
+
+export const UNIT_SYMBOLS: Record<InventoryUnit, string> = {
+  METRE: "m",
+  GRAM: "g",
+  PIECE: "pc",
+  ROLL: "roll",
+  SPOOL: "spool",
+  PACKET: "pkt",
+};
+
+export const MOVEMENT_LABELS: Record<StockMovementType, string> = {
+  RECEIPT: "Received",
+  CONSUMPTION: "Used",
+  ADJUSTMENT: "Adjusted",
+};
+
 
 export const ENTITY_LABELS: Record<string, string> = {
   CUSTOMER: "Customer",
@@ -105,6 +141,9 @@ export const ENTITY_LABELS: Record<string, string> = {
   GARMENT_TYPE: "Garment type",
   MEASUREMENT_TEMPLATE: "Measurement template",
   PRODUCTION_STAGE: "Production stage",
+  INVENTORY_ITEM: "Stock item",
+  SUPPLIER: "Supplier",
+  PURCHASE_RECEIPT: "Purchase receipt",
   STAFF: "Staff",
   ROLE: "Role",
 };
@@ -157,6 +196,13 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   ALTERATION_CREATED: "Alteration requested",
   QUALITY_CHECK_RECORDED: "Quality check recorded",
   PRODUCTION_STAGE_UPDATED: "Production stage changed",
+  INVENTORY_ITEM_CREATED: "Stock item added",
+  INVENTORY_ITEM_UPDATED: "Stock item updated",
+  SUPPLIER_CREATED: "Supplier added",
+  SUPPLIER_UPDATED: "Supplier updated",
+  STOCK_RECEIVED: "Stock received",
+  STOCK_CONSUMED: "Stock used",
+  STOCK_ADJUSTED: "Stock adjusted",
 };
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {

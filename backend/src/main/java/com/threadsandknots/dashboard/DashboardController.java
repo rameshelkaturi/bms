@@ -47,7 +47,8 @@ public class DashboardController {
     public record Summary(Long activeCustomers, Long newCustomersLast30Days, Long measurementVersionsLast30Days,
                           List<RecentCustomer> recentCustomers, List<RecentVersion> recentMeasurements,
                           OrderKpis orders, List<RecentOrder> recentOrders,
-                          ProductionQueryService.ProductionKpis production, ProductionQueryService.MyWorkKpis myWork) {
+                          ProductionQueryService.ProductionKpis production, ProductionQueryService.MyWorkKpis myWork,
+                          Long lowStockItems) {
     }
 
     public record OrderKpis(long activeOrders, long draftOrders, long dueNext7Days, long overdueOrders,
@@ -126,6 +127,9 @@ public class DashboardController {
         }
         return new Summary(active, newCustomers, versions, recentCustomers, recentVersions, orderKpis, recentOrders,
                 me.has(Permissions.PRODUCTION_VIEW) ? production.kpis() : null,
-                me.has(Permissions.PRODUCTION_OWN_WORK) ? production.myWorkKpis(me.id()) : null);
+                me.has(Permissions.PRODUCTION_OWN_WORK) ? production.myWorkKpis(me.id()) : null,
+                me.has(Permissions.INVENTORY_VIEW) ? jdbc.queryForObject(
+                        "SELECT count(*) FROM inventory_items WHERE active AND low_stock_since IS NOT NULL",
+                        Long.class) : null);
     }
 }

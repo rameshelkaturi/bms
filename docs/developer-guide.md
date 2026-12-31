@@ -180,7 +180,7 @@ Use this checklist to confirm everything works end to end:
 $env:TNK_TEST_DB_URL      = 'jdbc:postgresql://127.0.0.1:5432/threads_knots_test'
 $env:TNK_TEST_DB_USER     = 'threads_knots'
 $env:TNK_TEST_DB_PASSWORD = 'choose-a-strong-password'
-mvn -f backend\pom.xml test                       # expect: Tests run: 50, Failures: 0 … BUILD SUCCESS
+mvn -f backend\pom.xml test                       # expect: Tests run: 52, Failures: 0 … BUILD SUCCESS
 
 # Frontend static checks and production build
 cd frontend
@@ -192,7 +192,7 @@ npm run build
 npx playwright install chromium                   # first time only
 $env:E2E_EMAIL    = 'owner@example.com'
 $env:E2E_PASSWORD = '<the owner password you chose in step 5>'
-npm run test:e2e                                  # expect: 12 passed
+npm run test:e2e                                  # expect: 13 passed
 ```
 
 Without the `TNK_TEST_DB_*` variables, `mvn test` runs only the unit tests and skips the API integration tests.
@@ -230,13 +230,15 @@ Browser ──HTTPS──> Next.js (frontend, :3000) ──/api/v1/* rewrite─�
 | `measurement` | Profiles, immutable versions, validation, unit conversion, comparison |
 | `order` | Orders, garments, design details, measurement snapshots, status lifecycle (`OrderRules`), payments, attachments, order numbers. `ProductionGate` lets the production module take part in every garment status change |
 | `production` | Production stages, tasks and assignment history (`TaskService`), trials, alterations and quality checks (`GarmentProductionService`), board, workloads and tailor workspace (`ProductionQueryService`), task rules (`ProductionRules`) and the status-change rules (`ProductionGuard`) |
+| `inventory` | Suppliers, stock items, purchase receipts and the append-only stock movement ledger (`InventoryService`) |
+| `notification` | Permission-filtered in-app alerts computed from live data, and each user's read state |
 | `audit` | Append-only audit events |
 | `dashboard` | KPIs and recent activity |
 | `common` | RFC 7807 problem responses, exceptions, paging and normalisation helpers |
 
 The database schema is in `backend/src/main/resources/db/migration`: `V1__foundation.sql` (the English-only baseline),
-`V2__orders.sql` (orders and design) and `V3__production.sql` (production). Never edit an applied migration; add
-`V4__…` and so on. Databases created
+`V2__orders.sql` (orders and design), `V3__production.sql` (production) and `V4__inventory_notifications.sql`
+(inventory and notifications). Never edit an applied migration; add `V5__…` and so on. Databases created
 with earlier migration files need a one-time Flyway history realignment (see
 [database.md](./database.md#databases-created-with-earlier-migration-files)).
 
@@ -245,10 +247,10 @@ with earlier migration files need a one-time Flyway history realignment (see
 | Path | Contents |
 |---|---|
 | `app/login`, `app/change-password` | Public auth screens |
-| `app/page.tsx`, `app/{customers,orders,production,my-work,measurements,settings,admin,account}/…` | Signed-in screens (dashboard, customers, orders, production board/tasks/tailors/trials, tailor workspace, measurements, settings/garments and settings/production, admin: staff, roles, audit; my account), shown inside the app shell by `AuthGate` |
+| `app/page.tsx`, `app/{customers,orders,production,my-work,inventory,notifications,measurements,settings,admin,account}/…` | Signed-in screens (dashboard, customers, orders, production board/tasks/tailors/trials, tailor workspace, inventory items/suppliers/purchases, notifications, measurements, settings/garments and settings/production, admin: staff, roles, audit; my account), shown inside the app shell by `AuthGate` |
 | `components/AuthGate.tsx` | Session check, public-route list and app shell selection for every page |
 | `components/ui` | Design-system primitives (Button, fields, Dialog, Card, Badge, Tabs, Toaster, Icon…) |
-| `components/` | App shell and feature components (customers, measurements, orders, production) |
+| `components/` | App shell and feature components (customers, measurements, orders, production, inventory) |
 | `lib/api.ts` | RTK Query endpoints; `lib/types.ts` API types |
 | `lib/labels.ts` | Display labels for API enums and codes (sources, channels, roles, permissions, audit actions…) |
 | `lib/errors.ts` | Maps problem `code` and field-error codes to user-facing messages |
@@ -320,6 +322,28 @@ messages are always English.
 | | `GET /production/my-work?view=OPEN\|TODAY\|OVERDUE\|COMPLETED`, `GET /production/my-work/tasks/{taskId}`, `GET /production/my-work/tasks/{taskId}/attachments/{attachmentId}/content` | `PRODUCTION_OWN_WORK` (own tasks only) |
 | | `GET /production/stages` | authenticated |
 | | `PUT /production/stages/{code}` (optional stages only) | `CATALOGUE_MANAGE` |
+| Inventory | `GET /inventory/items?q&category&status&lowStock&page&size` (`status`: `ACTIVE`, `INACTIVE`, `ALL`), `GET /inventory/items/{id}`, `GET /inventory/items/{id}/transactions?page&size`, `GET /inventory/suppliers?includeInactive` | `INVENTORY_VIEW` (unit costs need `INVENTORY_MANAGE`) |
+| | `POST/PUT /inventory/items[/{id}]`, `POST/PUT /inventory/suppliers[/{id}]`, `POST /inventory/items/{id}/consumption` (`quantity`, optional `garmentCode`, `reason`), `POST /inventory/items/{id}/adjustments` (signed `change`, `reason`), `GET/POST /inventory/receipts` | `INVENTORY_MANAGE` |
+| Notifications | `GET /notifications`, `POST /notifications/read` (`keys`), `POST /notifications/read-all` | authenticated (each alert type needs its own permission) |
+
+Inventory rules enforced by the server:
+- Stock changes only through movements, each under a row lock on the item; it can't go negative
+  (`INSUFFICIENT_STOCK`). Movements and purchase receipts are append-only.
+- Pieces, rolls, spools and packets take whole numbers; metres and grams allow three decimals. The unit can't change
+  after stock has moved (`UNIT_LOCKED`).
+- Purchases need an active supplier and active items. A bill number can be recorded once per supplier
+  (`BILL_ALREADY_RECORDED`).
+- Usage can name a garment code; the garment must be confirmed and not cancelled.
+- An active item is low when its reorder level is above zero and stock is at or below it.
+
+Notifications:
+- Alerts are computed on each request, so they clear once the condition is resolved. Types: garments overdue or due
+  within two days and ready garments (`ORDER_VIEW`); pending payments on ready or delivered orders (`ORDER_VIEW` and
+  `PAYMENT_MANAGE`); delayed tasks and trials up to the end of tomorrow (`PRODUCTION_VIEW`); low stock
+  (`INVENTORY_VIEW`); your own waiting or overdue tasks (`PRODUCTION_OWN_WORK`).
+- Each key includes what makes the condition new (due date, trial time, balance, low-stock start), so a changed
+  condition is unread again. Only read state is stored. Each query returns at most 50 alerts.
+- The frontend refetches on navigation instead of polling, so an open tab doesn't extend the session on its own.
 
 Order rules enforced by the server:
 - Prices, discounts, totals and balances are calculated server-side; client totals are never accepted.
@@ -393,6 +417,8 @@ Login re-checks under a row lock that the password and session version haven't c
 | PRODUCTION_VIEW, PRODUCTION_MANAGE | ✓ | ✓ | ✓ | |
 | PRODUCTION_OWN_WORK | ✓ | | | ✓ |
 | PAYMENT_MANAGE | ✓ | ✓ | | |
+| INVENTORY_VIEW | ✓ | ✓ | ✓ | |
+| INVENTORY_MANAGE | ✓ | ✓ | | |
 | STAFF_MANAGE, ROLE_MANAGE, AUDIT_VIEW (owner only) | ✓ | | | |
 
 Tailors see only **My work**: the tasks assigned to them, with the garment's design, measurement snapshot and
@@ -519,6 +545,7 @@ and keep `TNK_SECURE_COOKIES=true`.
 | "Email or password is incorrect" for the owner | `TNK_OWNER_EMAIL` / `TNK_OWNER_PASSWORD` only create an account when **no staff exist**; on an existing database they're ignored. Sign in with the existing owner, or check `SELECT email FROM staff_users WHERE role_code = 'OWNER';` |
 | Orders menu missing after upgrading | The `V2__orders` migration adds the order permissions when the new backend starts. Restart the backend from `bms\backend`, then sign out and in again |
 | Production menus or My work missing after upgrading | The `V3__production` migration adds the production permissions. Restart the backend, then sign out and in again. If a role's permissions were customised, tick the production permissions in **Roles & permissions** |
+| Inventory menu missing after upgrading | The `V4__inventory_notifications` migration adds the inventory permissions to Owner, Manager and Designer. Restart the backend, then sign out and in again |
 | "Finish or cancel the open … task" when moving a garment | The stage's task is still open. Mark it done (or cancel it) under **Production tasks** on the garment page, then move the garment |
 | Uploads fail with a server error | `TNK_ATTACHMENTS_DIR` must be writable by the backend process (in Docker it's the `attachments` volume) |
 | `mvn` or `npm` can't find `pom.xml` / `package.json` | Since the move into `bms`, run commands from `C:\TnK_CODEBASE\bms` (the repository root) |

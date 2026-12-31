@@ -1175,4 +1175,194 @@ class ApiIntegrationTest {
                     "rowVersion", enabled.get("rowVersion").asLong())).expect(200);
         }
     }
+
+    // ------------------------------------------------------------------ inventory and notifications (Phase 5)
+
+    private JsonNode stockItem(Client c, String sku, String unit, Object reorderLevel) throws Exception {
+        return c.post("/api/v1/inventory/items", Map.of("sku", sku, "name", "Raw silk " + sku, "category", "FABRIC",
+                "unit", unit, "reorderLevel", reorderLevel)).body;
+    }
+
+    private long supplier(Client c, String name) throws Exception {
+        return c.post("/api/v1/inventory/suppliers", Map.of("name", name)).expect(201).body.get("id").asLong();
+    }
+
+    private void receive(Client c, long supplierId, long itemId, Object quantity) throws Exception {
+        c.post("/api/v1/inventory/receipts", Map.of("supplierId", supplierId, "receivedDate", day(0),
+                "lines", List.of(Map.of("itemId", itemId, "quantity", quantity)))).expect(201);
+    }
+
+    private static List<String> keys(JsonNode feed) {
+        return feed.get("items").findValuesAsText("key");
+    }
+
+    private static JsonNode notification(JsonNode feed, String keyPrefix) {
+        for (JsonNode n : feed.get("items")) {
+            if (n.get("key").asText().startsWith(keyPrefix)) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void stockChangesOnlyThroughMovementsAndCostsAreRestricted() throws Exception {
+        Client owner = owner();
+        Client designer = staff(owner, "DESIGNER");
+        Client tailor = staff(owner, "TAILOR");
+        String tag = unique();
+
+        long supplierId = supplier(owner, "Kanchi Textiles " + tag);
+        owner.post("/api/v1/inventory/suppliers", Map.of("name", "KANCHI TEXTILES " + tag)).expect(409);
+        assertThat(owner.code()).isEqualTo("SUPPLIER_EXISTS");
+
+        JsonNode item = stockItem(owner, "silk-" + tag, "METRE", 5);
+        assertThat(owner.status).isEqualTo(201);
+        assertThat(item.get("sku").asText()).isEqualTo(("silk-" + tag).toUpperCase());
+        assertThat(item.get("lowStock").asBoolean()).isTrue();
+        long itemId = item.get("id").asLong();
+        String path = "/api/v1/inventory/items/" + itemId;
+        stockItem(owner, "SILK-" + tag, "METRE", 0);
+        assertThat(owner.code()).isEqualTo("SKU_EXISTS");
+        stockItem(owner, "BTN-" + tag, "PIECE", 1.5);
+        assertThat(owner.body.get("fieldErrors").findValuesAsText("code")).contains("WHOLE_NUMBER");
+
+        Map<String, Object> bill = Map.of("supplierId", supplierId, "billNumber", "B-17", "receivedDate", day(0),
+                "lines", List.of(Map.of("itemId", itemId, "quantity", 10, "unitCost", 100),
+                        Map.of("itemId", itemId, "quantity", 2.5, "unitCost", 80)));
+        JsonNode receipt = owner.post("/api/v1/inventory/receipts", bill).expect(201).body;
+        assertThat(receipt.get("totalCost").decimalValue()).isEqualByComparingTo("1200");
+        owner.post("/api/v1/inventory/receipts", bill).expect(409);
+        assertThat(owner.code()).isEqualTo("BILL_ALREADY_RECORDED");
+        JsonNode stocked = owner.get(path).expect(200).body;
+        assertThat(stocked.get("stockQuantity").decimalValue()).isEqualByComparingTo("12.5");
+        assertThat(stocked.get("lowStock").asBoolean()).isFalse();
+        assertThat(owner.get("/api/v1/inventory/receipts?supplierId=" + supplierId).expect(200).body
+                .at("/items/0/lines").size()).isEqualTo(2);
+
+        JsonNode order = confirmedOrder(owner, "9844411122",
+                List.of(simpleItem(garmentType(owner, "BLOUSE"), 1500)));
+        String garmentCode = order.at("/items/0/garmentCode").asText();
+        owner.post(path + "/consumption", Map.of("quantity", 1, "garmentCode", "TN-1999-00001-01")).expect(400);
+        owner.post(path + "/consumption", Map.of("quantity", 8, "garmentCode", garmentCode.toLowerCase()))
+                .expect(200);
+        assertThat(owner.body.get("lowStock").asBoolean()).isTrue();
+        owner.post(path + "/consumption", Map.of("quantity", 10)).expect(422);
+        assertThat(owner.code()).isEqualTo("INSUFFICIENT_STOCK");
+        owner.post(path + "/adjustments", Map.of("change", 0, "reason", "Count")).expect(400);
+        owner.post(path + "/adjustments", Map.of("change", -0.5, "reason", "Damaged end")).expect(200);
+        assertThat(owner.body.get("stockQuantity").decimalValue()).isEqualByComparingTo("4");
+
+        Map<String, Object> edit = new HashMap<>(Map.of("sku", "SILK-" + tag, "name", "Raw silk", "category",
+                "FABRIC", "unit", "PIECE", "reorderLevel", 5, "rowVersion", owner.body.get("rowVersion").asLong()));
+        owner.put(path, edit).expect(422);
+        assertThat(owner.code()).isEqualTo("UNIT_LOCKED");
+        edit.put("unit", "METRE");
+        owner.put(path, edit).expect(200);
+        owner.put(path, edit).expect(409);
+
+        JsonNode history = owner.get(path + "/transactions").expect(200).body;
+        assertThat(history.get("items").findValuesAsText("type"))
+                .containsExactly("ADJUSTMENT", "CONSUMPTION", "RECEIPT", "RECEIPT");
+        assertThat(history.at("/items/1/garmentCode").asText()).isEqualTo(garmentCode);
+        assertThat(history.at("/items/3/unitCost").decimalValue()).isEqualByComparingTo("100");
+        JsonNode viewOnly = designer.get(path + "/transactions").expect(200).body;
+        assertThat(viewOnly.get("items").findValues("unitCost")).isEmpty();
+        designer.post(path + "/consumption", Map.of("quantity", 1)).expect(403);
+        designer.get("/api/v1/inventory/receipts").expect(403);
+        tailor.get("/api/v1/inventory/items").expect(403);
+
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM inventory_transactions WHERE item_id = ?", itemId))
+                .hasMessageContaining("immutable");
+    }
+
+    @Test
+    void notificationsFollowPermissionsAndKeepPerUserReadState() throws Exception {
+        Client owner = owner();
+        Client tailor = staff(owner, "TAILOR");
+        Client designer = staff(owner, "DESIGNER");
+        String tag = unique();
+
+        long customerId = createCustomer(owner, "9833322211");
+        JsonNode order = owner.post("/api/v1/orders", Map.of("customerId", customerId, "channel", "WALK_IN",
+                "orderDate", day(-10), "promisedDate", day(-1), "confirm", true,
+                "items", List.of(simpleItem(garmentType(owner, "BLOUSE"), 1500)))).expect(201).body;
+        long orderId = order.get("id").asLong();
+        long garmentId = order.at("/items/0/id").asLong();
+        long taskId = createTask(owner, garmentId, "CUTTING", id(tailor)).get("id").asLong();
+        long itemId = stockItem(owner, "ZIP-" + tag, "PIECE", 3).get("id").asLong();
+
+        String overdueGarment = "GARMENT_OVERDUE:" + garmentId + ":";
+        String overdueTask = "TASK_OVERDUE:" + taskId + ":";
+        String lowStock = "LOW_STOCK:" + itemId + ":";
+        JsonNode feed = owner.get("/api/v1/notifications").expect(200).body;
+        assertThat(notification(feed, overdueGarment)).isNotNull();
+        assertThat(notification(feed, lowStock).get("title").asText()).isEqualTo("Out of stock");
+        assertThat(notification(feed, overdueTask)).isNull();
+
+        JsonNode mine = tailor.get("/api/v1/notifications").expect(200).body;
+        assertThat(keys(mine)).hasSize(1).allMatch(k -> k.startsWith(overdueTask));
+        assertThat(mine.at("/items/0/message").asText()).doesNotContain("Anitha");
+        assertThat(mine.at("/items/0/href").asText()).isEqualTo("/my-work/" + taskId);
+        assertThat(notification(designer.get("/api/v1/notifications").expect(200).body, lowStock)).isNotNull();
+
+        String key = notification(feed, overdueGarment).get("key").asText();
+        long unread = feed.get("unreadCount").asLong();
+        // A key the user can't see is ignored.
+        tailor.post("/api/v1/notifications/read", Map.of("keys", List.of(key))).expect(204);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_reads WHERE staff_id = ?", Long.class,
+                id(tailor))).isZero();
+        owner.post("/api/v1/notifications/read", Map.of("keys", List.of(key))).expect(204);
+        JsonNode after = owner.get("/api/v1/notifications").expect(200).body;
+        assertThat(notification(after, overdueGarment).get("read").asBoolean()).isTrue();
+        assertThat(after.get("unreadCount").asLong()).isEqualTo(unread - 1);
+        assertThat(notification(designer.get("/api/v1/notifications").body, overdueGarment).get("read").asBoolean())
+                .isFalse();
+        owner.post("/api/v1/notifications/read-all", null).expect(204);
+        assertThat(owner.get("/api/v1/notifications").body.get("unreadCount").asLong()).isZero();
+
+        // Restocking resolves the alert; running low again raises a new, unread one.
+        long supplierId = supplier(owner, "Trims " + tag);
+        receive(owner, supplierId, itemId, 10);
+        assertThat(notification(owner.get("/api/v1/notifications").body, lowStock)).isNull();
+        owner.post("/api/v1/inventory/items/" + itemId + "/consumption", Map.of("quantity", 8)).expect(200);
+        assertThat(notification(owner.get("/api/v1/notifications").body, lowStock).get("read").asBoolean())
+                .isFalse();
+
+        // A late task on a garment that isn't overdue yet is delayed work for managers, not yet for the garment.
+        long laterCustomer = createCustomer(owner, "9833322212");
+        JsonNode later = owner.post("/api/v1/orders", Map.of("customerId", laterCustomer, "channel", "WALK_IN",
+                "promisedDate", day(5), "confirm", true,
+                "items", List.of(simpleItem(garmentType(owner, "BLOUSE"), 900)))).expect(201).body;
+        long lateTask = createTask(owner, later.at("/items/0/id").asLong(), "CUTTING", id(tailor)).get("id").asLong();
+        jdbc.update("UPDATE production_tasks SET due_date = ? WHERE id = ?",
+                java.sql.Date.valueOf(day(-1)), lateTask);
+        assertThat(notification(designer.get("/api/v1/notifications").body, "WORK_DELAYED:" + lateTask + ":"))
+                .isNotNull();
+        assertThat(notification(tailor.get("/api/v1/notifications").body, "TASK_OVERDUE:" + lateTask + ":"))
+                .isNotNull();
+        taskStatus(owner, owner.get("/api/v1/production/tasks?itemId=" + later.at("/items/0/id").asLong()).body
+                .at("/items/0"), "CANCELLED", "Test clean-up");
+
+        // A finished, unpaid order raises ready and payment alerts; the garment alert is resolved.
+        String item = "/api/v1/orders/" + orderId + "/items/" + garmentId;
+        taskStatus(owner, owner.get("/api/v1/production/tasks?itemId=" + garmentId).body.at("/items/0"),
+                "CANCELLED", "Ready-cut fabric");
+        assertThat(owner.status).isEqualTo(200);
+        move(owner, orderId, garmentId, "CUTTING", null);
+        move(owner, orderId, garmentId, "STITCHING", null);
+        move(owner, orderId, garmentId, "QUALITY_CHECK", null);
+        owner.post(item + "/quality-checks", Map.of("result", "PASS", "checklist",
+                List.of(Map.of("label", "Seams finished", "passed", true)), "itemRowVersion",
+                garment(owner, orderId, garmentId).get("rowVersion").asLong())).expect(201);
+        JsonNode ready = owner.get("/api/v1/notifications").body;
+        assertThat(notification(ready, overdueGarment)).isNull();
+        assertThat(notification(ready, "GARMENT_READY:" + garmentId + ":")).isNotNull();
+        assertThat(notification(ready, "PAYMENT_PENDING:" + orderId + ":").get("message").asText())
+                .startsWith("₹1500.00 due");
+        assertThat(notification(designer.get("/api/v1/notifications").body, "PAYMENT_PENDING:")).isNull();
+        assertThat(keys(tailor.get("/api/v1/notifications").body)).isEmpty();
+        assertThat(owner.get("/api/v1/dashboard/summary").expect(200).body.get("lowStockItems").asLong())
+                .isPositive();
+    }
 }

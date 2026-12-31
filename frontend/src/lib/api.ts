@@ -41,6 +41,15 @@ import type {
   ProductionStage,
   ProductionTask,
   ProfileDetail,
+  InventoryItem,
+  InventoryItemInput,
+  InventoryItemParams,
+  NotificationFeed,
+  PurchaseReceipt,
+  PurchaseReceiptInput,
+  StockMovement,
+  Supplier,
+  SupplierInput,
   QcResult,
   RoleMatrix,
   Staff,
@@ -135,6 +144,8 @@ export const bmsApi = createApi({
     "OrderTimeline",
     "Production",
     "Stages",
+    "Inventory",
+    "Notifications",
   ],
   refetchOnFocus: false,
   endpoints: (b) => ({
@@ -522,10 +533,64 @@ export const bmsApi = createApi({
       query: ({ orderId, itemId, body }) => ({ url: `/orders/${orderId}/items/${itemId}/quality-checks`, method: "POST", body }),
       invalidatesTags: productionTags,
     }),
+
+    // ---- Inventory ----
+    inventoryItems: b.query<PageResponse<InventoryItem>, InventoryItemParams>({
+      query: (p) => ({ url: "/inventory/items", params: clean({ ...p }) }),
+      providesTags: ["Inventory"],
+    }),
+    inventoryItem: b.query<InventoryItem, number>({ query: (id) => `/inventory/items/${id}`, providesTags: ["Inventory"] }),
+    stockMovements: b.query<PageResponse<StockMovement>, { itemId: number; page: number }>({
+      query: ({ itemId, page }) => ({ url: `/inventory/items/${itemId}/transactions`, params: { page } }),
+      providesTags: ["Inventory"],
+    }),
+    saveInventoryItem: b.mutation<InventoryItem, { id?: number; body: InventoryItemInput }>({
+      query: ({ id, body }) => ({ url: id ? `/inventory/items/${id}` : "/inventory/items", method: id ? "PUT" : "POST", body }),
+      invalidatesTags: inventoryTags,
+    }),
+    consumeStock: b.mutation<InventoryItem, { id: number; body: { quantity: number; garmentCode?: string; reason?: string } }>({
+      query: ({ id, body }) => ({ url: `/inventory/items/${id}/consumption`, method: "POST", body }),
+      invalidatesTags: inventoryTags,
+    }),
+    adjustStock: b.mutation<InventoryItem, { id: number; body: { change: number; reason: string } }>({
+      query: ({ id, body }) => ({ url: `/inventory/items/${id}/adjustments`, method: "POST", body }),
+      invalidatesTags: inventoryTags,
+    }),
+    suppliers: b.query<Supplier[], { includeInactive?: boolean } | void>({
+      query: (p) => ({ url: "/inventory/suppliers", params: clean({ ...p }) }),
+      providesTags: ["Inventory"],
+    }),
+    saveSupplier: b.mutation<Supplier, { id?: number; body: SupplierInput }>({
+      query: ({ id, body }) => ({ url: id ? `/inventory/suppliers/${id}` : "/inventory/suppliers", method: id ? "PUT" : "POST", body }),
+      invalidatesTags: inventoryTags,
+    }),
+    purchaseReceipts: b.query<PageResponse<PurchaseReceipt>, { supplierId?: number; page: number }>({
+      query: (p) => ({ url: "/inventory/receipts", params: clean({ ...p }) }),
+      providesTags: ["Inventory"],
+    }),
+    receiveStock: b.mutation<PurchaseReceipt, PurchaseReceiptInput>({
+      query: (body) => ({ url: "/inventory/receipts", method: "POST", body }),
+      invalidatesTags: inventoryTags,
+    }),
+
+    // ---- Notifications ----
+    notifications: b.query<NotificationFeed, void>({ query: () => "/notifications", providesTags: ["Notifications"] }),
+    markNotificationsRead: b.mutation<void, string[]>({
+      query: (keys) => ({ url: "/notifications/read", method: "POST", body: { keys } }),
+      invalidatesTags: ["Notifications"],
+    }),
+    markAllNotificationsRead: b.mutation<void, void>({
+      query: () => ({ url: "/notifications/read-all", method: "POST" }),
+      invalidatesTags: ["Notifications"],
+    }),
   }),
 });
 
 type GarmentAction = { orderId: number; itemId: number };
+
+function inventoryTags() {
+  return ["Inventory" as const, "Notifications" as const, "Dashboard" as const, "Audit" as const];
+}
 
 /**
  * Production changes can move garments, so they refresh production views, orders, garments, timelines, customer
@@ -540,6 +605,7 @@ function productionTags() {
     "OrderTimeline" as const,
     "Activity" as const,
     "Dashboard" as const,
+    "Notifications" as const,
   ];
 }
 
@@ -562,6 +628,7 @@ function orderTags(_r: unknown, _e: unknown, { id, customerId }: OrderAction) {
     "Dashboard" as const,
     "CustomerList" as const,
     "Production" as const,
+    "Notifications" as const,
     { type: "Customer" as const, id: customerId },
     { type: "Activity" as const, id: customerId },
   ];
@@ -646,4 +713,17 @@ export const {
   useRecordTrialResultMutation,
   useCreateAlterationMutation,
   useRecordQualityCheckMutation,
+  useInventoryItemsQuery,
+  useInventoryItemQuery,
+  useStockMovementsQuery,
+  useSaveInventoryItemMutation,
+  useConsumeStockMutation,
+  useAdjustStockMutation,
+  useSuppliersQuery,
+  useSaveSupplierMutation,
+  usePurchaseReceiptsQuery,
+  useReceiveStockMutation,
+  useNotificationsQuery,
+  useMarkNotificationsReadMutation,
+  useMarkAllNotificationsReadMutation,
 } = bmsApi;
