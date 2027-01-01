@@ -44,6 +44,14 @@ public final class CustomerDtos {
     public record StatusRequest(@Size(max = 500) String reason, long rowVersion) {
     }
 
+    public record AttachmentResponse(long id, String fileName, String contentType, long sizeBytes, String caption,
+                                     String uploadedByName, Instant uploadedAt) {
+        static AttachmentResponse from(CustomerAttachment a) {
+            return new AttachmentResponse(a.getId(), a.getFileName(), a.getContentType(), a.getSizeBytes(),
+                    a.getCaption(), a.getUploadedByName(), a.getUploadedAt());
+        }
+    }
+
     public record AddressResponse(long id, String label, String line1, String line2, String city, String state,
                                   String postalCode, boolean defaultAddress, long rowVersion) {
         static AddressResponse from(CustomerAddress a) {

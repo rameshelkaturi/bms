@@ -8,6 +8,8 @@ import com.threadsandknots.catalogue.MeasurementTemplateRepository;
 import com.threadsandknots.common.ApiException;
 import com.threadsandknots.common.Normalizers;
 import com.threadsandknots.customer.Customer;
+import com.threadsandknots.customer.CustomerAttachmentService;
+import com.threadsandknots.customer.CustomerDtos;
 import com.threadsandknots.customer.CustomerRepository;
 import com.threadsandknots.security.CurrentStaff;
 import com.threadsandknots.security.CurrentUser;
@@ -23,8 +25,10 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class MeasurementService {
@@ -35,11 +39,13 @@ public class MeasurementService {
     private final GarmentTypeRepository garmentTypes;
     private final MeasurementTemplateRepository templates;
     private final AuditService audit;
+    private final CustomerAttachmentService attachments;
     private final ZoneId zone;
 
     public MeasurementService(MeasurementProfileRepository profiles, MeasurementVersionRepository versions,
                               CustomerRepository customers, GarmentTypeRepository garmentTypes,
                               MeasurementTemplateRepository templates, AuditService audit,
+                              CustomerAttachmentService attachments,
                               @Value("${tnk.business-zone:Asia/Kolkata}") String zone) {
         this.profiles = profiles;
         this.versions = versions;
@@ -47,6 +53,7 @@ public class MeasurementService {
         this.garmentTypes = garmentTypes;
         this.templates = templates;
         this.audit = audit;
+        this.attachments = attachments;
         this.zone = ZoneId.of(zone);
     }
 
@@ -198,6 +205,37 @@ public class MeasurementService {
                 });
         return new MeasurementDtos.CompareResponse(profileId, MeasurementDtos.VersionSummary.from(from),
                 MeasurementDtos.VersionSummary.from(to), rows);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomerDtos.AttachmentResponse> images(long profileId) {
+        MeasurementProfile profile = profiles.findById(profileId).orElseThrow(MeasurementService::profileNotFound);
+        return attachments.list(profile.getCustomerId(), profileId);
+    }
+
+    @Transactional
+    public CustomerDtos.AttachmentResponse addImage(long profileId, MultipartFile file, String caption) {
+        return attachments.upload(writableProfile(profileId).getCustomerId(), profileId, file, caption);
+    }
+
+    @Transactional(readOnly = true)
+    public ResponseEntity<byte[]> imageContent(long profileId, long imageId) {
+        MeasurementProfile profile = profiles.findById(profileId).orElseThrow(MeasurementService::profileNotFound);
+        return attachments.content(profile.getCustomerId(), profileId, imageId);
+    }
+
+    @Transactional
+    public void deleteImage(long profileId, long imageId) {
+        attachments.delete(writableProfile(profileId).getCustomerId(), profileId, imageId);
+    }
+
+    /** Reference images follow the same rule as versions: only active profiles can change. */
+    private MeasurementProfile writableProfile(long profileId) {
+        MeasurementProfile profile = profiles.lockById(profileId).orElseThrow(MeasurementService::profileNotFound);
+        if (!profile.isActive()) {
+            throw ApiException.rule("PROFILE_INACTIVE", "Reactivate this profile before changing its images.");
+        }
+        return profile;
     }
 
     static boolean sameValue(MeasurementValue a, MeasurementValue b) {

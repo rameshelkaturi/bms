@@ -180,7 +180,7 @@ Use this checklist to confirm everything works end to end:
 $env:TNK_TEST_DB_URL      = 'jdbc:postgresql://127.0.0.1:5432/threads_knots_test'
 $env:TNK_TEST_DB_USER     = 'threads_knots'
 $env:TNK_TEST_DB_PASSWORD = 'choose-a-strong-password'
-mvn -f backend\pom.xml test                       # expect: Tests run: 52, Failures: 0 … BUILD SUCCESS
+mvn -f backend\pom.xml test                       # expect: Tests run: 55, Failures: 0 … BUILD SUCCESS
 
 # Frontend static checks and production build
 cd frontend
@@ -192,7 +192,7 @@ npm run build
 npx playwright install chromium                   # first time only
 $env:E2E_EMAIL    = 'owner@example.com'
 $env:E2E_PASSWORD = '<the owner password you chose in step 5>'
-npm run test:e2e                                  # expect: 13 passed
+npm run test:e2e                                  # expect: 14 passed
 ```
 
 Without the `TNK_TEST_DB_*` variables, `mvn test` runs only the unit tests and skips the API integration tests.
@@ -273,7 +273,14 @@ with earlier migration files need a one-time Flyway history realignment (see
 | `TNK_MAX_FAILED_LOGINS` / `TNK_LOCKOUT_MINUTES` | `5` / `15` | Login lockout policy |
 | `TNK_BUSINESS_ZONE` | `Asia/Kolkata` | Zone used for "today" and dashboard windows |
 | `TNK_API_DOCS_ENABLED` | `false` | Exposes OpenAPI JSON at `/v3/api-docs` on the backend port |
-| `TNK_ATTACHMENTS_DIR` | `./data/attachments` | Folder for uploaded order reference files (relative to the backend's working directory). Back it up together with the database |
+| `TNK_ATTACHMENTS_DIR` | `./data/attachments` | Folder for uploaded order and customer files and measurement images (relative to the backend's working directory). Back it up together with the database |
+| `TNK_SMTP_HOST` / `TNK_SMTP_PORT` | – / `587` | SMTP server for password reset emails |
+| `TNK_SMTP_USERNAME` / `TNK_SMTP_PASSWORD` | – | SMTP credentials |
+| `TNK_SMTP_AUTH` / `TNK_SMTP_STARTTLS` | `true` / `true` | Authentication and required STARTTLS. Set both `false` only for a local test server. For implicit TLS (port 465) set `TNK_SMTP_STARTTLS=false` and `SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE=true` |
+| `TNK_MAIL_FROM` | – | Sender address |
+| `TNK_APP_URL` | – | Public address of the web app, used to build reset links (never taken from the request) |
+
+Password reset is offered on the sign-in page only when `TNK_SMTP_HOST`, `TNK_MAIL_FROM` and `TNK_APP_URL` are all set.
 
 ### Frontend environment variables
 
@@ -295,14 +302,16 @@ messages are always English.
 | Area | Endpoints | Permission |
 |---|---|---|
 | Auth | `GET /auth/csrf`, `POST /auth/login` (public); `GET /auth/me`, `POST /auth/password`, `POST /auth/logout` | authenticated |
+| | `GET /auth/password-reset` (`{enabled}`), `POST /auth/password-reset/request` (`email`; always `202`), `POST /auth/password-reset/confirm` (`token`, `newPassword`) | public |
 | Dashboard | `GET /dashboard/summary` | `DASHBOARD_VIEW` |
-| Customers | `GET /customers?q&status&source&sort&page&size`, `GET /customers/mobile-matches?mobile`, `GET /customers/{id}`, `GET /customers/{id}/activity` | `CUSTOMER_VIEW` |
-| | `POST /customers`, `PUT /customers/{id}`, `POST /customers/{id}/deactivate`, `POST /customers/{id}/reactivate`, `POST/PUT/DELETE /customers/{id}/addresses[/{addressId}]` | `CUSTOMER_MANAGE` |
+| Customers | `GET /customers?q&status&source&sort&page&size`, `GET /customers/mobile-matches?mobile`, `GET /customers/{id}`, `GET /customers/{id}/activity`, `GET /customers/{id}/attachments[/{attachmentId}/content]` | `CUSTOMER_VIEW` |
+| | `POST /customers`, `PUT /customers/{id}`, `POST /customers/{id}/deactivate`, `POST /customers/{id}/reactivate`, `POST/PUT/DELETE /customers/{id}/addresses[/{addressId}]`, `POST/DELETE /customers/{id}/attachments[/{attachmentId}]` (multipart `file`, optional `caption`) | `CUSTOMER_MANAGE` |
+| | `GET /customers/{id}/payments?page&size`, `GET /customers/{id}/design-preferences` | `ORDER_VIEW` and `CUSTOMER_VIEW` |
 | Garment types | `GET /garment-types` | `MEASUREMENT_VIEW`, `CATALOGUE_MANAGE`, `ORDER_VIEW` or `PRODUCTION_VIEW` |
 | | `GET /garment-types/{id}/template` | `MEASUREMENT_VIEW`, `CATALOGUE_MANAGE`, `ORDER_VIEW` or `PRODUCTION_OWN_WORK` |
 | | `POST /garment-types`, `PUT /garment-types/{id}`, `PUT /garment-types/{id}/template` | `CATALOGUE_MANAGE` |
-| Measurements | `GET /customers/{id}/measurement-profiles`, `GET /measurement-profiles/{id}`, `GET /measurement-profiles/{id}/versions/{no}`, `GET /measurement-profiles/{id}/compare?from&to` | `MEASUREMENT_VIEW` |
-| | `POST /customers/{id}/measurement-profiles`, `PUT /measurement-profiles/{id}`, `POST /measurement-profiles/{id}/versions` | `MEASUREMENT_MANAGE` |
+| Measurements | `GET /customers/{id}/measurement-profiles`, `GET /measurement-profiles/{id}`, `GET /measurement-profiles/{id}/versions/{no}`, `GET /measurement-profiles/{id}/compare?from&to`, `GET /measurement-profiles/{id}/images[/{imageId}/content]` | `MEASUREMENT_VIEW` |
+| | `POST /customers/{id}/measurement-profiles`, `PUT /measurement-profiles/{id}`, `POST /measurement-profiles/{id}/versions`, `POST/DELETE /measurement-profiles/{id}/images[/{imageId}]` (multipart, images only) | `MEASUREMENT_MANAGE` |
 | Staff | `GET /staff`, `GET /staff/{id}` | `STAFF_VIEW` |
 | | `POST /staff`, `PUT /staff/{id}`, `POST /staff/{id}/password-reset` | `STAFF_MANAGE` (owner only) |
 | Roles | `GET /roles` | `STAFF_VIEW` or `ROLE_MANAGE` |
@@ -433,6 +442,10 @@ Changes apply on the staff member's next request.
 - Passwords are hashed with BCrypt. The policy requires at least 12 characters (at most 72 bytes, BCrypt's limit), both
   letters and digits, and no email name. Reusing the current password is rejected.
 - Login lockout: after `TNK_MAX_FAILED_LOGINS` failures the account is locked for `TNK_LOCKOUT_MINUTES` (`429 LOGIN_LOCKED`).
+- Password reset: the emailed link carries a random 256-bit token in the URL fragment; only its SHA-256 hash is stored.
+  It works once, for 30 minutes, and dies if the account's session version changes. At most three links per account
+  are sent every 15 minutes, responses don't reveal whether an address has an account, and a successful reset ends
+  all sessions and lifts the login lockout.
 - Each session stores the staff member's session version. Role, status or password-reset changes increment it, so other
   sessions are rejected on their next request. Changing your own password keeps the current session and ends the others.
 - CSRF: double-submit cookie with the Spring Security XOR token handler. Session cookies are `HttpOnly`, `SameSite=Lax`
@@ -491,6 +504,7 @@ The suites (`frontend/e2e/phase1.spec.ts`, `orders.spec.ts`, `production.spec.ts
 | Garment templates | Create a garment type, design its template, then record measurements with the new field |
 | Staff and RBAC | Create a Designer, forced password change, restricted menus and pages, deactivation revokes the live session, audit entry |
 | Restricted links | A Tailor opening customer or measurement URLs sees an access panel, not an error |
+| Phase 1 files and tabs | Password toggle; customer attachment; Payments and Design preferences tabs; add and remove a measurement image |
 | English-only UI | `<html lang="en">` and no language switch anywhere |
 | Orders | Reused and order-only snapshots survive profile changes; garment lifecycle, payments, receipt, job card; draft → confirm → cancel → reopen |
 | Production | Assign cutting to a tailor; the tailor's My work shows only that job (no customer name or prices); starting work moves the garment; board move; trial booked and approved; quality check marks the garment ready; production events on the order history |

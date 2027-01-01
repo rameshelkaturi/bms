@@ -12,17 +12,19 @@ serves English text only.
 | V2 | `V2__orders.sql` | Orders and design (additive only): 5 new permissions and their default grants, `order_number_counters`, `orders`, `order_items`, `order_item_measurement_snapshots`, `order_item_measurement_values`, `order_item_status_history`, `order_payments`, `order_attachments`, and the triggers that protect snapshots, history and payments |
 | V3 | `V3__production.sql` | Production (additive): 3 new permissions (`PRODUCTION_VIEW`, `PRODUCTION_MANAGE`, `PRODUCTION_OWN_WORK`) and their default grants, `production_stages` (seeded; Embroidery off, Trial on), `production_tasks`, `production_task_events`, `trial_appointments`, `alteration_records`, `quality_checks`, append-only triggers for task events and quality checks, and the `order_items.status` check widened to allow `EMBROIDERY` |
 | V4 | `V4__inventory_notifications.sql` | Inventory and notifications (additive only): permissions `INVENTORY_VIEW` and `INVENTORY_MANAGE` with default grants (Owner and Manager both, Designer view), `suppliers`, `inventory_items`, `purchase_receipts`, `inventory_transactions`, `notification_reads`, and append-only triggers for purchase receipts and stock movements |
+| V5 | `V5__phase1_gaps.sql` | Additive only: `customer_attachments` (customer files and measurement reference images) and `password_reset_tokens` |
 
 The migration folder was regenerated from scratch as a single English-only baseline (see
 [below](#english-only-baseline)). From now on, migrations are forward-only: never edit an applied migration; add
-`V5__…` and so on.
+`V6__…` and so on.
 
 Upgrading an existing database to V2 changes no existing rows apart from inserting the new permission grants. This
 was verified on a copy of the development database: every business-data fingerprint was identical before and after.
 Upgrading to V3 likewise changes no existing rows: it adds permission grants and stage rows, creates the new tables,
 and replaces the `order_items_status_check` constraint with one that also allows `EMBROIDERY`. Garments already in
 production keep their status and history; they simply have no tasks until someone adds them. Upgrading to V4 only
-adds permissions, grants and empty tables; stock starts empty, so enter opening quantities as adjustments.
+adds permissions, grants and empty tables; stock starts empty, so enter opening quantities as adjustments. Upgrading
+to V5 only adds two empty tables.
 
 ## Entity relationship diagram
 
@@ -357,6 +359,35 @@ erDiagram
 - `purchase_receipts` and `inventory_transactions` are append-only (triggers reject `UPDATE` and `DELETE`).
 - `stock_quantity` is updated with each movement under a row lock on the item.
 - Notifications themselves aren't stored; they are computed from live data.
+
+### Customer files and password reset (V5)
+
+```mermaid
+erDiagram
+    customers ||--o{ customer_attachments : "files"
+    measurement_profiles |o--o{ customer_attachments : "reference images"
+    staff_users ||--o{ password_reset_tokens : "reset links"
+    customer_attachments {
+        bigint id PK
+        bigint customer_id FK
+        bigint profile_id FK "null for customer files"
+        varchar file_name
+        varchar content_type
+        bigint size_bytes
+        varchar storage_key UK
+        varchar caption
+    }
+    password_reset_tokens {
+        bigint id PK
+        bigint staff_id FK
+        char token_hash UK "SHA-256, token itself never stored"
+        int session_version "link dies when the account's changes"
+        timestamptz expires_at
+        timestamptz used_at
+    }
+```
+
+- Attachment files share `TNK_ATTACHMENTS_DIR` with order files; back it up with the database.
 
 ## English-only baseline
 

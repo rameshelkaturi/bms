@@ -8,6 +8,8 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,18 +19,22 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1/customers")
 public class CustomerController {
 
     private final CustomerService service;
+    private final CustomerAttachmentService files;
     private final AuditService audit;
 
-    public CustomerController(CustomerService service, AuditService audit) {
+    public CustomerController(CustomerService service, CustomerAttachmentService files, AuditService audit) {
         this.service = service;
+        this.files = files;
         this.audit = audit;
     }
 
@@ -104,6 +110,33 @@ public class CustomerController {
     @PreAuthorize("hasAuthority('CUSTOMER_MANAGE')")
     public void deleteAddress(@PathVariable long id, @PathVariable long addressId) {
         service.deleteAddress(id, addressId);
+    }
+
+    @GetMapping("/{id}/attachments")
+    @PreAuthorize("hasAuthority('CUSTOMER_VIEW')")
+    public List<CustomerDtos.AttachmentResponse> attachments(@PathVariable long id) {
+        return files.list(id, null);
+    }
+
+    @PostMapping(value = "/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('CUSTOMER_MANAGE')")
+    public CustomerDtos.AttachmentResponse upload(@PathVariable long id, @RequestPart("file") MultipartFile file,
+                                                  @RequestParam(required = false) String caption) {
+        return files.upload(id, null, file, caption);
+    }
+
+    @GetMapping("/{id}/attachments/{attachmentId}/content")
+    @PreAuthorize("hasAuthority('CUSTOMER_VIEW')")
+    public ResponseEntity<byte[]> attachment(@PathVariable long id, @PathVariable long attachmentId) {
+        return files.content(id, null, attachmentId);
+    }
+
+    @DeleteMapping("/{id}/attachments/{attachmentId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('CUSTOMER_MANAGE')")
+    public void deleteAttachment(@PathVariable long id, @PathVariable long attachmentId) {
+        files.delete(id, null, attachmentId);
     }
 
     /** Customer activity timeline: customer, address and measurement events. */

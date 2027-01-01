@@ -496,6 +496,54 @@ export interface CustomerRef {
   active: boolean;
 }
 
+/** A customer file, or a measurement reference image. */
+export interface CustomerFile {
+  id: number;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  caption?: string;
+  uploadedByName: string;
+  uploadedAt: string;
+}
+
+export interface CustomerPayment {
+  id: number;
+  orderId: number;
+  orderNumber: string;
+  orderStatus: OrderStatus;
+  type: PaymentType;
+  amount: number;
+  method: PaymentMethod;
+  reference?: string;
+  receivedAt: string;
+  recordedByName: string;
+}
+
+export interface CustomerPayments {
+  billedAmount: number;
+  paidAmount: number;
+  balanceDue: number;
+  payments: PageResponse<CustomerPayment>;
+}
+
+export interface PastDesign {
+  orderId: number;
+  itemId: number;
+  orderNumber: string;
+  garmentCode: string;
+  garmentTypeName: string;
+  orderDate: string;
+  status: ItemStatus;
+  design: Design;
+  fileCount: number;
+}
+
+export interface DesignPreferences {
+  preferences: { attribute: keyof Design; values: { value: string; count: number }[] }[];
+  designs: PastDesign[];
+}
+
 export interface Order {
   id: number;
   orderNumber: string;

@@ -1,6 +1,6 @@
 # Implementation status
 
-Status as of **31 December 2026**, compared against the
+Status as of **1 January 2027**, compared against the
 [FRS & UX Blueprint v1.1](../Threads_and_Knots_BMS_FRS_UX_Blueprint_v1.0.docx) (requirement IDs `FR-0xx`, `UX-xx`,
 `NFR-xx`, `AC-xx`, `MR-xx`, `WF-xx`) and the [SRS v1.1](../requirements.docx) (modules, tables, APIs, sprints).
 
@@ -13,7 +13,9 @@ It covers the design system and app shell, sign-in and role-based access, staff 
 management, configurable garment measurement templates, measurement profiles with immutable versions and comparison,
 orders with garment-level tracking and payments, production management (configurable stages, tailor tasks and
 assignment, workload, production board, tailor workspace, trials, alterations and quality checks), a dashboard, and
-an audit log. The app is English-only.
+an audit log. The app is English-only. The smaller gaps left in the Phase 1 areas are now closed: a password
+visibility toggle, email password reset, customer attachments, measurement reference images, and the Customer 360
+Design preferences, Payments and Attachments tabs. Only the Communication tab waits for Phase 5 messaging.
 
 **Phase 4 has started with payment history and printable per-payment receipts.** Estimates, invoices, tax, refunds,
 expenses and gateways are still outstanding.
@@ -22,7 +24,7 @@ receipts, usage and adjustments, and permission-filtered alerts. Ready-made sale
 settings are outstanding, as is Phase 6 release hardening.
 With Phase 3, Release 1 (SRS Sprint 4) is functionally complete:
 orders can be booked, made garment by garment by assigned tailors, fitted, altered, inspected, paid for and
-delivered. Of the SRS's 13 functional modules, 6 are done and 7 are partly done.
+delivered. Of the SRS's 13 functional modules, 8 are done and 5 are partly done.
 
 | Area | Status | Notes |
 |---|---|---|
@@ -37,13 +39,23 @@ delivered. Of the SRS's 13 functional modules, 6 are done and 7 are partly done.
 
 | Item | Count |
 |---|---|
-| REST endpoints | 92 operations under `/api/v1`, including 12 inventory and 3 notification operations (see [openapi.json](./openapi.json)) |
-| Database tables | 34: the 15 Phase 1 tables (`roles`, `permissions`, `role_permissions`, `staff_users`, `audit_events`, `customers`, `customer_addresses`, `garment_types`, `measurement_templates`, `measurement_fields`, `measurement_profiles`, `measurement_versions`, `measurement_values`, 2 Spring Session tables), the 8 order tables (`order_number_counters`, `orders`, `order_items`, `order_item_measurement_snapshots`, `order_item_measurement_values`, `order_item_status_history`, `order_payments`, `order_attachments`), the 6 production tables (`production_stages`, `production_tasks`, `production_task_events`, `trial_appointments`, `alteration_records`, `quality_checks`) and the 5 inventory and notification tables (`suppliers`, `inventory_items`, `purchase_receipts`, `inventory_transactions`, `notification_reads`) |
-| Flyway migrations | 4 (`V1__foundation.sql` English-only baseline, `V2__orders.sql`, `V3__production.sql`, `V4__inventory_notifications.sql`) |
-| Frontend screens | 33 routes: login, change password, dashboard, customers (list, new, detail), measurement profile, orders (list, new-order wizard, detail, garment detail, order receipt, payment receipt, job card), production (board, tasks, tailors, tailor workload, trials), my work (list, job), inventory (stock items, item detail, suppliers, purchases), notifications, garment templates (list, editor), production stages, staff, roles, audit log, my account |
-| Code size | Backend 104 Java files / ~12,300 lines · frontend 83 files / ~13,800 lines · SQL ~1,020 lines (physical lines, including blanks) |
-| Automated tests | 52 backend (unit + PostgreSQL integration), 13 Playwright end-to-end, plus the 39-check API smoke test and 73-check role matrix used when verifying Phase 2. Manual test cases are in [tester-guide.md](./tester-guide.md) |
+| REST endpoints | 105 operations under `/api/v1`, including 12 inventory and 3 notification operations (see [openapi.json](./openapi.json)) |
+| Database tables | 36: the 15 Phase 1 tables (`roles`, `permissions`, `role_permissions`, `staff_users`, `audit_events`, `customers`, `customer_addresses`, `garment_types`, `measurement_templates`, `measurement_fields`, `measurement_profiles`, `measurement_versions`, `measurement_values`, 2 Spring Session tables), the 8 order tables (`order_number_counters`, `orders`, `order_items`, `order_item_measurement_snapshots`, `order_item_measurement_values`, `order_item_status_history`, `order_payments`, `order_attachments`), the 6 production tables (`production_stages`, `production_tasks`, `production_task_events`, `trial_appointments`, `alteration_records`, `quality_checks`) and the 5 inventory and notification tables (`suppliers`, `inventory_items`, `purchase_receipts`, `inventory_transactions`, `notification_reads`), and `customer_attachments` and `password_reset_tokens` |
+| Flyway migrations | 5 (`V1__foundation.sql` English-only baseline, `V2__orders.sql`, `V3__production.sql`, `V4__inventory_notifications.sql`, `V5__phase1_gaps.sql`) |
+| Frontend screens | 35 routes: login, forgot password, reset password, change password, dashboard, customers (list, new, detail), measurement profile, orders (list, new-order wizard, detail, garment detail, order receipt, payment receipt, job card), production (board, tasks, tailors, tailor workload, trials), my work (list, job), inventory (stock items, item detail, suppliers, purchases), notifications, garment templates (list, editor), production stages, staff, roles, audit log, my account |
+| Code size | Backend 111 Java files / ~13,100 lines · frontend 88 files / ~14,400 lines · SQL ~1,060 lines (physical lines, including blanks) |
+| Automated tests | 55 backend (unit + PostgreSQL integration), 14 Playwright end-to-end, plus the 39-check API smoke test and 73-check role matrix used when verifying Phase 2. Manual test cases are in [tester-guide.md](./tester-guide.md) |
 | Builds | Backend `mvn test` clean with 0 compiler warnings; frontend typecheck, lint and production build clean |
+
+### Phase 1 gap verification (1 January 2027)
+
+- **Regression:** the 52 earlier backend tests and 13 earlier end-to-end tests pass (the file-type unit test moved
+  with the shared upload code), alongside 3 new backend tests and 1 new end-to-end test. The existing tests were
+  run before the change as a baseline.
+- **Password reset:** checked in a browser against a local SMTP test server: email delivery, the link, sign-in with
+  the new password and rejection of a reused link. Without SMTP settings the sign-in page behaves as before.
+- **Upgrade:** a database at V4 was upgraded to V5. Existing row counts were unchanged; only the 2 new empty tables
+  were added.
 
 ### Inventory and notifications verification (31 December 2026)
 
@@ -68,10 +80,10 @@ delivered. Of the SRS's 13 functional modules, 6 are done and 7 are partly done.
 
 | ID | Module | Status | What exists / what's missing |
 |---|---|---|---|
-| FR-01 | Authentication | ✅ | Session login/logout, CSRF, lockout after failed attempts, forced password change, session revocation. Session-based design (allowed by SRS §4.1), so there's no `/auth/refresh` |
+| FR-01 | Authentication | ✅ | Session login/logout, CSRF, lockout after failed attempts, forced password change, session revocation, self-service password reset by email. Session-based design (allowed by SRS §4.1), so there's no `/auth/refresh` |
 | FR-02 | User management | ✅ | Staff create/edit/deactivate, password reset, role assignment, editable role permissions |
-| FR-03 | Customer management | 🟡 | Done: CRUD, auto customer code, search, filters, multiple addresses, deactivate/reactivate, duplicate-mobile warning, notes, activity history. Missing: order history (needs orders), reference images |
-| FR-04 | Measurement management | 🟡 | Done: templates per garment, profiles, immutable versions, inches/cm, comparison, notes. Missing: measurement images; copying into orders (needs orders) |
+| FR-03 | Customer management | ✅ | CRUD, auto customer code, search, filters, multiple addresses, deactivate/reactivate, duplicate-mobile warning, notes, activity and order history, reference files |
+| FR-04 | Measurement management | ✅ | Templates per garment, profiles, immutable versions, inches/cm, comparison, notes, reference images, copying into orders |
 | FR-05 | Garment catalogue | 🟡 | Done: garment types and measurement templates. Missing: services and pricing |
 | FR-06 | Order management | ✅ | Walk-in/online orders, multiple garments, individual due dates, discounts, priority, order- and garment-level status, cancel/reopen, printable receipt |
 | FR-07 | Design management | ✅ | Per-garment design details and reference images/PDFs |
@@ -87,7 +99,7 @@ delivered. Of the SRS's 13 functional modules, 6 are done and 7 are partly done.
 | ID | Requirement | Status | Notes |
 |---|---|---|---|
 | FR-001 | Customer management | ✅ | Contact details, preferred contact channel, source, notes, marketing consent, deactivate |
-| FR-002 | Customer 360 profile | 🟡 | Overview, Measurements and Activity tabs. Missing: Orders, Design Preferences, Payments, Communication, Attachments |
+| FR-002 | Customer 360 profile | 🟡 | Overview, Measurements, Orders, Design preferences, Payments, Attachments and Activity tabs. Missing: Communication (needs external messaging) |
 | FR-003 | Measurement templates | ✅ | Label, type (length/number/choice/yes-no/text), unit, required, order, range, active; revisioned |
 | FR-004 | Customer measurement profiles | ✅ | Several per customer, per garment type, with optional fit context |
 | FR-005 | Measurement versioning | ✅ | Immutable versions (enforced by database triggers) with effective date, author, timestamp and notes |
@@ -113,7 +125,7 @@ delivered. Of the SRS's 13 functional modules, 6 are done and 7 are partly done.
 | FR-025 | Language (English-only) | ✅ | See [english-only.md](./english-only.md) |
 | FR-026 | Audit | ✅ | Customers, addresses, measurements, templates, orders, snapshots, garment status, payments, production tasks and assignments, trials, alterations, quality checks, production stages, stock items, suppliers, stock movements, staff, roles and sign-ins, with actor, timestamp and before/after snapshots |
 | FR-027 | Search, filter, sort, pagination | ✅ | Server-side for customers, staff, audit log and stock items; movement history and purchases are paginated |
-| FR-028 | Attachments | 🟡 | Order and garment files (JPG/PNG/WebP/PDF, content-checked, 10 MB) on server storage; tailors see their garment's files through their own tasks only. Customer and trial attachments still missing |
+| FR-028 | Attachments | 🟡 | Order, garment and customer files (JPG/PNG/WebP/PDF) and measurement reference images (images only), content-checked, 10 MB, on server storage; tailors see their garment's order files through their own tasks only. Trial attachments still missing |
 | FR-029 | Ready-made sales | ❌ | |
 | FR-030 | Configuration | 🟡 | Garment types, templates and production stages done. Missing: payment methods, business settings |
 
@@ -136,12 +148,12 @@ delivered. Of the SRS's 13 functional modules, 6 are done and 7 are partly done.
 
 | ID | Screen | Status | Notes |
 |---|---|---|---|
-| UX-01 | Login | 🟡 | Branding, validation, responsive layout, safe redirect. Missing: password-visibility toggle; "forgot password" is a hint to ask the Owner, with no self-service reset |
+| UX-01 | Login | ✅ | Branding, validation, responsive layout, safe redirect, password-visibility toggle and "forgot password" by email (when SMTP is configured; otherwise a hint to ask the Owner) |
 | UX-02 | Application shell | ✅ | Collapsible sidebar, mobile drawer, header, breadcrumbs, global customer search, notifications, user menu, permission-filtered navigation |
 | UX-03 | Dashboard | 🟡 | Customer, measurement, order and production metrics (garments by stage, open, unassigned and overdue tasks, trials today and this week), a low-stock link, plus "My work" figures for tailors. Revenue is missing |
 | UX-04 | Customer list | ✅ | Includes order count, last order and balance for users who may see orders |
-| UX-05 | Customer profile | 🟡 | 4 of 8 tabs (Overview, Measurements, Orders, Activity) |
-| UX-06 | Measurement workspace | 🟡 | Template-driven fields, units, fit context, date, notes, new version, history, compare, validation. Missing: image references |
+| UX-05 | Customer profile | 🟡 | 7 of 8 tabs (Overview, Measurements, Orders, Design preferences, Payments, Attachments, Activity). Communication is missing |
+| UX-06 | Measurement workspace | ✅ | Template-driven fields, units, fit context, date, notes, new version, history, compare, validation and reference images per profile |
 | UX-07 | Order wizard | ✅ | Customer → Garments & design → Measurements → Schedule → Pricing & payment → Review; draft save |
 | UX-08 | Order detail | ✅ | Summary, garments, payments, documents, history (including production events) |
 | UX-09 | Garment detail / job card | ✅ | Production tasks with assignment and task history, trials, alterations and quality checks on the garment page; assigned work on the job card |
@@ -209,8 +221,8 @@ and refunds come with Phase 4.
 
 ## 8. Database (SRS §3 / Blueprint §11)
 
-**Built:** users and security (`staff_users` with one role each, `roles`, `permissions`, `role_permissions`), customers
-(`customers`, `customer_addresses`), measurements (`garment_types` plus templates, fields, profiles, versions, values),
+**Built:** users and security (`staff_users` with one role each, `roles`, `permissions`, `role_permissions`,
+`password_reset_tokens`), customers (`customers`, `customer_addresses`, `customer_attachments`), measurements (`garment_types` plus templates, fields, profiles, versions, values),
 orders (orders, order items with design columns, measurement snapshots and values, status history, payments,
 attachments), production (`production_stages`, `production_tasks`, `production_task_events`, `trial_appointments`,
 `alteration_records`, `quality_checks`), inventory (`suppliers`, `inventory_items`, `inventory_transactions`,
@@ -241,9 +253,9 @@ Deliberate differences from the SRS's suggested design (documented, can be revis
 
 | SRS group | Status | Notes |
 |---|---|---|
-| 4.1 Authentication | ✅ | login, logout, me, password change, CSRF (role assignment is via `PUT /staff/{id}`) |
-| 4.2 Customers | ✅ | Including `GET /customers/{id}/orders` |
-| 4.3 Measurements | ✅ | Including `POST /orders/{id}/items/{itemId}/measurements/snapshot` |
+| 4.1 Authentication | ✅ | login, logout, me, password change, password reset by email, CSRF (role assignment is via `PUT /staff/{id}`) |
+| 4.2 Customers | ✅ | Including `GET /customers/{id}/orders`, `/payments`, `/design-preferences` and customer attachments |
+| 4.3 Measurements | ✅ | Including `POST /orders/{id}/items/{itemId}/measurements/snapshot` and profile reference images |
 | 4.4 Orders | ✅ | All 10 specified endpoints, plus garment cancel, status, attachments and reopen |
 | 4.5 Production | ✅ | All 9 specified endpoints (`GET /production/board`, `GET/POST /production/tasks`, `PUT /production/tasks/{id}/assign`, `PATCH /production/tasks/{id}/status`, `GET /production/tailors/{id}/workload`, `POST /orders/{id}/items/{itemId}/trials`, `…/alterations`, `…/quality-checks`), plus task edit, workload list, trial calendar, trial reschedule/cancel/result, tailor workspace (`/production/my-work`), garment production view and stage settings |
 | 4.6 Payments and invoices | 🟡 | `POST /orders/{id}/payments`; payment history and printable payment receipts use the existing order detail response. Invoices, refunds and gateways missing |
@@ -283,9 +295,7 @@ In the order the roadmap and dependencies require:
    load testing, a verified Docker deployment with HTTPS, automated backups with a tested restore, and tablet testing.
 
 **Smaller gaps in what's already built:**
-- Password-visibility toggle on sign-in.
-- Self-service "forgot password" (needs email).
-- Image references on customers and measurements (needs attachments).
+- Customer 360 Communication tab (needs external messaging).
 - Staff skill tags.
 - Trial calendar month grid and trial attachments.
 - The Blueprint's visual-direction paragraph still describes burgundy and ivory.
@@ -308,7 +318,7 @@ In the order the roadmap and dependencies require:
 
 - **Not yet production-ready as a full product:** orders, garment tracking, production, payments, inventory and
   in-app notifications work. Invoices with tax, ready-made sales, external messaging and reports don't exist yet.
-- **Upgrading an existing database** applies any pending migrations (up to `V4__inventory_notifications.sql`) on the
+- **Upgrading an existing database** applies any pending migrations (up to `V5__phase1_gaps.sql`) on the
   next backend start. Roles whose permissions were customised keep their customisation; the Owner should check the
   new production and inventory permissions in **Roles & permissions**. Garments already in production have no tasks
   until someone adds them.
@@ -317,7 +327,10 @@ In the order the roadmap and dependencies require:
   alive. Each alert type shows at most 50 entries.
 - **Tailors see customer codes, not names**, unless their role is given `CUSTOMER_VIEW`. Confirm this suits trials
   handled by tailors.
-- **Attachment files live on the server's disk** (`TNK_ATTACHMENTS_DIR`); include that folder in backups.
+- **Password reset emails are off** until `TNK_SMTP_HOST`, `TNK_MAIL_FROM` and `TNK_APP_URL` are set. Delivery was
+  tested with a local SMTP test server only, not with a real mail provider.
+- **Attachment files live on the server's disk** (`TNK_ATTACHMENTS_DIR`), including customer files and measurement
+  images; include that folder in backups.
 - **Docker files exist but haven't been verified** (Docker isn't installed on the development machine), and there's no
   CI pipeline.
 - **Development credentials** (`Boutique-Start-2025`) are in use; change them before any real use.

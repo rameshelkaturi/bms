@@ -12,6 +12,7 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { CheckboxField, SegmentedControl, TextField } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toaster";
+import { FilesPanel } from "@/components/customers/FilesPanel";
 import { CompareView } from "@/components/measurements/CompareView";
 import { VersionForm } from "@/components/measurements/VersionForm";
 import { displayValue } from "@/components/measurements/display";
@@ -325,6 +326,10 @@ function ProfileView() {
           </Card>
         </div>
       )}
+
+      <div className="mt-6">
+        <FilesPanel scope={{ customerId: p.customerId, profileId: p.id }} canManage={writable} title="Reference images" />
+      </div>
 
       {editOpen && <EditProfileDialog detail={detail} open={editOpen} onClose={() => setEditOpen(false)} />}
     </>

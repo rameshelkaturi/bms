@@ -25,7 +25,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class SessionRefreshFilter extends OncePerRequestFilter {
 
     private static final Set<String> PASSWORD_CHANGE_PATHS = Set.of(
-            "/api/v1/auth/me", "/api/v1/auth/password", "/api/v1/auth/logout", "/api/v1/auth/csrf");
+            "/api/v1/auth/me", "/api/v1/auth/password", "/api/v1/auth/logout", "/api/v1/auth/csrf",
+            "/api/v1/auth/password-reset", "/api/v1/auth/password-reset/request",
+            "/api/v1/auth/password-reset/confirm");
 
     private final StaffAccessLoader loader;
     private final Problems problems;

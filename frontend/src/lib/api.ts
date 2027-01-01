@@ -16,10 +16,13 @@ import type {
   CreateVersionInput,
   Customer,
   CustomerInput,
+  CustomerFile,
+  CustomerPayments,
   CustomerSource,
   CustomerSummary,
   DashboardSummary,
   Design,
+  DesignPreferences,
   GarmentProduction,
   GarmentType,
   ItemDetail,
@@ -130,6 +133,7 @@ export const bmsApi = createApi({
     "Me",
     "Customer",
     "CustomerList",
+    "CustomerFiles",
     "Activity",
     "Profile",
     "GarmentType",
@@ -158,6 +162,40 @@ export const bmsApi = createApi({
     changePassword: b.mutation<void, { currentPassword: string; newPassword: string }>({
       query: (body) => ({ url: "/auth/password", method: "POST", body }),
       invalidatesTags: ["Me"],
+    }),
+    passwordResetAvailability: b.query<{ enabled: boolean }, void>({ query: () => "/auth/password-reset" }),
+    requestPasswordReset: b.mutation<void, { email: string }>({
+      query: (body) => ({ url: "/auth/password-reset/request", method: "POST", body }),
+    }),
+    confirmPasswordReset: b.mutation<void, { token: string; newPassword: string }>({
+      query: (body) => ({ url: "/auth/password-reset/confirm", method: "POST", body }),
+    }),
+
+    // ---- Customer files, measurement images and Customer 360 history ----
+    customerFiles: b.query<CustomerFile[], FileScope>({
+      query: (scope) => filesPath(scope),
+      providesTags: (_r, _e, scope) => [{ type: "CustomerFiles", id: filesPath(scope) }],
+    }),
+    uploadCustomerFile: b.mutation<CustomerFile, FileScope & { file: File; caption?: string }>({
+      query: ({ file, caption, ...scope }) => {
+        const form = new FormData();
+        form.append("file", file);
+        if (caption) form.append("caption", caption);
+        return { url: filesPath(scope), method: "POST", body: form };
+      },
+      invalidatesTags: fileTags,
+    }),
+    deleteCustomerFile: b.mutation<void, FileScope & { fileId: number }>({
+      query: ({ fileId, ...scope }) => ({ url: `${filesPath(scope)}/${fileId}`, method: "DELETE" }),
+      invalidatesTags: fileTags,
+    }),
+    customerPayments: b.query<CustomerPayments, { customerId: number; page: number }>({
+      query: ({ customerId, page }) => ({ url: `/customers/${customerId}/payments`, params: { page } }),
+      providesTags: (_r, _e, { customerId }) => [{ type: "Customer", id: customerId }, "OrderList"],
+    }),
+    designPreferences: b.query<DesignPreferences, number>({
+      query: (customerId) => `/customers/${customerId}/design-preferences`,
+      providesTags: (_r, _e, customerId) => [{ type: "Customer", id: customerId }, "OrderList"],
     }),
 
     // ---- Dashboard ----
@@ -588,6 +626,21 @@ export const bmsApi = createApi({
 
 type GarmentAction = { orderId: number; itemId: number };
 
+/** A customer's own files, or the reference images of one of their measurement profiles when profileId is set. */
+export type FileScope = { customerId: number; profileId?: number };
+
+function filesPath({ customerId, profileId }: FileScope) {
+  return profileId ? `/measurement-profiles/${profileId}/images` : `/customers/${customerId}/attachments`;
+}
+
+function fileTags(_r: unknown, _e: unknown, scope: FileScope) {
+  return [{ type: "CustomerFiles" as const, id: filesPath(scope) }, { type: "Activity" as const, id: scope.customerId }, "Audit" as const];
+}
+
+export function customerFileUrl(scope: FileScope, fileId: number): string {
+  return `/api/v1${filesPath(scope)}/${fileId}/content`;
+}
+
 function inventoryTags() {
   return ["Inventory" as const, "Notifications" as const, "Dashboard" as const, "Audit" as const];
 }
@@ -644,6 +697,14 @@ export const {
   useLoginMutation,
   useLogoutMutation,
   useChangePasswordMutation,
+  usePasswordResetAvailabilityQuery,
+  useRequestPasswordResetMutation,
+  useConfirmPasswordResetMutation,
+  useCustomerFilesQuery,
+  useUploadCustomerFileMutation,
+  useDeleteCustomerFileMutation,
+  useCustomerPaymentsQuery,
+  useDesignPreferencesQuery,
   useDashboardQuery,
   useCustomersQuery,
   useLazyMobileMatchesQuery,

@@ -32,6 +32,19 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  # Used only for password reset emails; the feature stays off until the host, sender and app URL are set.
+  mail:
+    host: ${TNK_SMTP_HOST:}
+    port: ${TNK_SMTP_PORT:587}
+    username: ${TNK_SMTP_USERNAME:}
+    password: ${TNK_SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${TNK_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${TNK_SMTP_STARTTLS:true}
+      mail.smtp.starttls.required: ${TNK_SMTP_STARTTLS:true}
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   servlet:
     multipart:
       max-file-size: 10MB
@@ -60,6 +73,10 @@ server:
         path: /
 
 management:
+  health:
+    # An unreachable mail server must not mark the application unhealthy.
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -79,8 +96,12 @@ springdoc:
 
 tnk:
   business-zone: ${TNK_BUSINESS_ZONE:Asia/Kolkata}
+  # Public address of the web app (for example https://bms.example.com), used in emailed links.
+  app-url: ${TNK_APP_URL:}
+  mail:
+    from: ${TNK_MAIL_FROM:}
   storage:
-    # Order design reference files. Back this folder up together with the database.
+    # Uploaded reference files. Back this folder up together with the database.
     attachments-dir: ${TNK_ATTACHMENTS_DIR:./data/attachments}
   bootstrap:
     owner-email: ${TNK_OWNER_EMAIL:}

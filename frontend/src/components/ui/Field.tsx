@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
 const control =
   "block w-full rounded-lg border bg-white px-3 text-sm text-charcoal-900 shadow-xs placeholder:text-charcoal-300 focus:outline-none focus:ring-2 focus:ring-wine-200 disabled:bg-charcoal-50 disabled:text-charcoal-400";
@@ -61,6 +61,47 @@ export function TextField({
         className={`${control} h-10 ${borderFor(error)}`}
         {...input}
       />
+    </Wrapper>
+  );
+}
+
+/** Password input with a show/hide toggle (UX-01). The toggle's name avoids "password" so the field stays unique. */
+export function PasswordField({
+  label,
+  error,
+  hint,
+  required,
+  className,
+  id: idProp,
+  ...input
+}: Common & Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "type">) {
+  const auto = useId();
+  const id = idProp ?? auto;
+  const [visible, setVisible] = useState(false);
+  return (
+    <Wrapper id={id} label={label} error={error} hint={hint} required={required} className={className}>
+      <div className="relative">
+        <input
+          id={id}
+          type={visible ? "text" : "password"}
+          required={required}
+          aria-invalid={!!error || undefined}
+          aria-describedby={error || hint ? `${id}-msg` : undefined}
+          autoCapitalize="none"
+          spellCheck={false}
+          className={`${control} h-10 pr-16 ${borderFor(error)}`}
+          {...input}
+        />
+        <button
+          type="button"
+          aria-controls={id}
+          aria-label={visible ? "Hide characters" : "Show characters"}
+          onClick={() => setVisible((v) => !v)}
+          className="absolute inset-y-0 right-0 rounded-r-lg px-3 text-xs font-medium text-wine-700 hover:text-wine-900"
+        >
+          {visible ? "Hide" : "Show"}
+        </button>
+      </div>
     </Wrapper>
   );
 }

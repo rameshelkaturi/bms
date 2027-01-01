@@ -34,6 +34,14 @@ services:
       TNK_SESSION_TIMEOUT: ${TNK_SESSION_TIMEOUT:-8h}
       TNK_BUSINESS_ZONE: ${TNK_BUSINESS_ZONE:-Asia/Kolkata}
       TNK_API_DOCS_ENABLED: ${TNK_API_DOCS_ENABLED:-false}
+      TNK_SMTP_HOST: ${TNK_SMTP_HOST:-}
+      TNK_SMTP_PORT: ${TNK_SMTP_PORT:-587}
+      TNK_SMTP_USERNAME: ${TNK_SMTP_USERNAME:-}
+      TNK_SMTP_PASSWORD: ${TNK_SMTP_PASSWORD:-}
+      TNK_SMTP_AUTH: ${TNK_SMTP_AUTH:-true}
+      TNK_SMTP_STARTTLS: ${TNK_SMTP_STARTTLS:-true}
+      TNK_MAIL_FROM: ${TNK_MAIL_FROM:-}
+      TNK_APP_URL: ${TNK_APP_URL:-}
     volumes:
       - attachments:/app/data/attachments
     # Not published: only the frontend talks to the API.

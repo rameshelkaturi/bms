@@ -306,6 +306,56 @@ test("a tailor following customer or measurement links sees an access panel, not
   }
 });
 
+test("password toggle, customer files, measurement images and order history tabs", async ({ page }) => {
+  await page.goto("/login");
+  const password = page.getByLabel("Password");
+  await password.fill("typed-secret");
+  await page.getByRole("button", { name: "Show characters" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide characters" }).click();
+  await expect(password).toHaveAttribute("type", "password");
+
+  await signInAsOwner(page);
+  await createCustomer(page, `E2E Files ${unique()}`);
+  const customerId = Number(new URL(page.url()).pathname.split("/").pop());
+  const xsrf = (await page.context().cookies()).find((c) => c.name === "XSRF-TOKEN")?.value ?? "";
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post(`/api/v1${path}`, { headers: { "X-XSRF-TOKEN": xsrf }, data });
+    expect(response.status()).toBe(201);
+    return response.json();
+  };
+  const types: { id: number; code: string }[] = await (await page.request.get("/api/v1/garment-types")).json();
+  const kurti = types.find((t) => t.code === "KURTI")!.id;
+  await post("/orders", {
+    customerId,
+    channel: "WALK_IN",
+    promisedDate: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10),
+    confirm: true,
+    advancePayment: { amount: 250, method: "UPI" },
+    items: [{ garmentTypeId: kurti, quantity: 1, unitPrice: 900, measurementsNotRequired: true, design: { colour: "Teal" } }],
+  });
+  const profile = await post(`/customers/${customerId}/measurement-profiles`, { garmentTypeId: kurti, label: "With images" });
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+  await page.reload();
+  await page.getByRole("tab", { name: "Attachments" }).click();
+  await page.locator('input[type="file"]').setInputFiles({ name: "reference.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByRole("img", { name: "reference.png" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Payments" }).click();
+  await expect(page.getByRole("link", { name: "Receipt" })).toBeVisible();
+  await expect(page.getByText("₹650.00")).toBeVisible();
+  await page.getByRole("tab", { name: "Design preferences" }).click();
+  await expect(page.getByText("Teal").first()).toBeVisible();
+
+  await page.goto(`/measurements/${profile.id}`);
+  await page.locator('input[type="file"]').setInputFiles({ name: "posture.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByRole("img", { name: "posture.png" })).toBeVisible();
+  await page.getByRole("button", { name: "Remove posture.png" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("No reference images yet")).toBeVisible();
+});
+
 test("interface is English-only with no language switch", async ({ page }) => {
   await signInAsOwner(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");

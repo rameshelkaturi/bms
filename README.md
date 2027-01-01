@@ -27,7 +27,10 @@ notifications. Invoices, refunds, ready-made sales and reports remain on the [ro
 
 - **Sign-in and sessions**: server-side sessions stored in PostgreSQL, CSRF protection, login lockout after
   repeated failures, forced password change for new or reset accounts, and immediate revocation when a staff
-  member's role, status or password changes.
+  member's role, status or password changes. Passwords can be shown while typing, and "forgot password" emails a
+  single-use reset link when SMTP is configured.
+- **Customer 360**: Overview, Measurements, Orders, Design preferences, Payments, Attachments and Activity tabs.
+  Customer files and measurement reference images are stored like order files.
 - **Roles and permissions**: Owner, Manager, Designer and Tailor roles with twenty permissions. The Owner can tune
   non-owner roles; owner-only permissions can't be delegated.
 - **Staff administration**: create, edit and deactivate staff, and reset passwords. The last active Owner is protected.

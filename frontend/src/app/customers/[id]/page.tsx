@@ -15,11 +15,14 @@ import { useToast } from "@/components/ui/Toaster";
 import { AddressesCard } from "@/components/customers/AddressesCard";
 import { ActivityTimeline } from "@/components/customers/ActivityTimeline";
 import { CustomerFormFields, formFromCustomer, toCustomerInput, validateCustomer } from "@/components/customers/CustomerForm";
+import { DesignPreferencesPanel } from "@/components/customers/DesignPreferencesPanel";
+import { FilesPanel } from "@/components/customers/FilesPanel";
+import { PaymentsPanel } from "@/components/customers/PaymentsPanel";
 import { ProfilesPanel } from "@/components/measurements/ProfilesPanel";
 import { CustomerOrders } from "@/components/orders/CustomerOrders";
 import { CHANNEL_LABELS, CUSTOMER_LANGUAGE_LABELS, SOURCE_LABELS } from "@/lib/labels";
 
-type Tab = "overview" | "measurements" | "orders" | "activity";
+type Tab = "overview" | "measurements" | "orders" | "design" | "payments" | "attachments" | "activity";
 
 function EditCustomerDialog({ customer, open, onClose }: { customer: Customer; open: boolean; onClose: () => void }) {
   const toast = useToast();
@@ -98,6 +101,13 @@ function CustomerView() {
     { value: "overview", label: "Overview" },
     ...(canMeasure ? [{ value: "measurements" as Tab, label: "Measurements", count: customer?.measurementProfileCount }] : []),
     ...(canViewOrders ? [{ value: "orders" as Tab, label: "Orders", count: customer?.orderCount }] : []),
+    ...(canViewOrders
+      ? [
+          { value: "design" as Tab, label: "Design preferences" },
+          { value: "payments" as Tab, label: "Payments" },
+        ]
+      : []),
+    { value: "attachments", label: "Attachments" },
     { value: "activity", label: "Activity" },
   ];
   const tab: Tab = tabs.some((x) => x.value === requested) ? (requested as Tab) : "overview";
@@ -236,6 +246,9 @@ function CustomerView() {
         )}
         {tab === "measurements" && canMeasure && <ProfilesPanel customer={customer} canManage={canManageMeasurements} />}
         {tab === "orders" && canViewOrders && <CustomerOrders customerId={customer.id} canCreate={canCreateOrders && customer.active} />}
+        {tab === "design" && canViewOrders && <DesignPreferencesPanel customerId={customer.id} />}
+        {tab === "payments" && canViewOrders && <PaymentsPanel customerId={customer.id} />}
+        {tab === "attachments" && <FilesPanel scope={{ customerId: customer.id }} canManage={canManage && customer.active} title="Attachments" />}
         {tab === "activity" && <ActivityTimeline customerId={customer.id} />}
       </div>
 

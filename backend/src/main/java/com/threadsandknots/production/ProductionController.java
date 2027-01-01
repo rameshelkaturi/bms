@@ -1,5 +1,6 @@
 package com.threadsandknots.production;
 
+import com.threadsandknots.common.FileStorage;
 import com.threadsandknots.common.PageResponse;
 import com.threadsandknots.order.OrderAttachment;
 import com.threadsandknots.order.OrderAttachmentService;
@@ -9,16 +10,10 @@ import com.threadsandknots.production.ProductionEnums.TaskType;
 import com.threadsandknots.production.ProductionEnums.TrialStatus;
 import com.threadsandknots.production.ProductionEnums.WorkView;
 import jakarta.validation.Valid;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.CacheControl;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -141,14 +136,7 @@ public class ProductionController {
     public ResponseEntity<byte[]> jobAttachment(@PathVariable long taskId, @PathVariable long attachmentId) {
         OrderAttachmentService.Content content = queries.jobAttachment(taskId, attachmentId);
         OrderAttachment a = content.attachment();
-        boolean image = OrderAttachmentService.isImage(a.getContentType());
-        ContentDisposition disposition = (image ? ContentDisposition.inline() : ContentDisposition.attachment())
-                .filename(a.getFileName(), StandardCharsets.UTF_8).build();
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(a.getContentType()))
-                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
-                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate())
-                .body(content.bytes());
+        return FileStorage.response(a.getFileName(), a.getContentType(), content.bytes());
     }
 
     @GetMapping("/stages")

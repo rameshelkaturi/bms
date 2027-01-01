@@ -53,6 +53,12 @@ public class LoginAttemptService {
         windows.remove(accountKey(email, clientIp));
     }
 
+    /** Lifts the account's lockout for every client, once the owner of the mailbox has reset the password. */
+    void clearAccount(String email) {
+        String prefix = accountKey(email, "");
+        windows.keySet().removeIf(key -> key.startsWith(prefix));
+    }
+
     @Scheduled(fixedDelay = 600_000)
     void evictExpired() {
         Instant now = clock.instant();

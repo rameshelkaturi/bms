@@ -7,7 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { ErrorState, LoadingState } from "@/components/ui/Feedback";
 
 /** Routes reachable without a signed-in session; they render without the app shell. */
-const PUBLIC_ROUTES = ["/login", "/change-password"];
+const PUBLIC_ROUTES = ["/login", "/change-password", "/forgot-password", "/reset-password"];
 
 export function isPublicRoute(pathname: string): boolean {
   return PUBLIC_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));

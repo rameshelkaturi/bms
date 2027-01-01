@@ -2,6 +2,10 @@ package com.threadsandknots.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
@@ -18,9 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -30,10 +37,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
@@ -62,6 +72,9 @@ class ApiIntegrationTest {
         registry.add("server.servlet.session.cookie.secure", () -> "false");
         registry.add("tnk.storage.attachments-dir",
                 () -> Path.of(System.getProperty("java.io.tmpdir"), "tnk-test-attachments").toString());
+        registry.add("spring.mail.host", () -> "localhost");
+        registry.add("tnk.mail.from", () -> "no-reply@threadsandknots.local");
+        registry.add("tnk.app-url", () -> "https://bms.example.test/");
     }
 
     @TestConfiguration
@@ -81,6 +94,8 @@ class ApiIntegrationTest {
     ObjectMapper json;
     @Autowired
     JdbcTemplate jdbc;
+    @MockitoBean
+    JavaMailSender mail;
 
     /** Browser-like client: keeps cookies and echoes the XSRF cookie as a header, as the frontend does. */
     class Client {
@@ -1364,5 +1379,174 @@ class ApiIntegrationTest {
         assertThat(keys(tailor.get("/api/v1/notifications").body)).isEmpty();
         assertThat(owner.get("/api/v1/dashboard/summary").expect(200).body.get("lowStockItems").asLong())
                 .isPositive();
+    }
+
+    // ------------------------------------------------------------------ Phase 1 completion
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    private static final byte[] PDF = "%PDF-1.7".getBytes();
+
+    private static MockMultipartFile file(String name, byte[] content) {
+        return new MockMultipartFile("file", name, "application/octet-stream", content);
+    }
+
+    @Test
+    void customerFilesAndMeasurementImagesAreValidatedAndScopedByPermission() throws Exception {
+        Client owner = owner();
+        Client designer = staff(owner, "DESIGNER");
+        Client tailor = staff(owner, "TAILOR");
+        long customerId = createCustomer(owner, "9855511122");
+        long profileId = owner.post("/api/v1/customers/" + customerId + "/measurement-profiles",
+                Map.of("garmentTypeId", garmentType(owner, "BLOUSE"), "label", "Images"))
+                .expect(201).body.get("id").asLong();
+        String files = "/api/v1/customers/" + customerId + "/attachments";
+        String images = "/api/v1/measurement-profiles/" + profileId + "/images";
+
+        owner.upload(files, file("page.png", "<html>".getBytes()), Map.of()).expect(422);
+        assertThat(owner.code()).isEqualTo("UNSUPPORTED_FILE_TYPE");
+        long fileId = owner.upload(files, file("id-proof.pdf", PDF), Map.of("caption", "ID proof"))
+                .expect(201).body.get("id").asLong();
+        owner.upload(images, file("measure.pdf", PDF), Map.of()).expect(422);
+        long imageId = designer.upload(images, file("posture.png", PNG), Map.of("caption", "Posture"))
+                .expect(201).body.get("id").asLong();
+
+        assertThat(owner.get(files).expect(200).body.findValuesAsText("fileName")).containsExactly("id-proof.pdf");
+        assertThat(owner.get(images).expect(200).body.findValuesAsText("fileName")).containsExactly("posture.png");
+        MockHttpServletResponse image = owner.raw(images + "/" + imageId + "/content");
+        assertThat(image.getContentAsByteArray()).isEqualTo(PNG);
+        assertThat(image.getHeader("Content-Disposition")).startsWith("inline");
+        assertThat(owner.raw(files + "/" + fileId + "/content").getHeader("Content-Disposition"))
+                .startsWith("attachment");
+        // A measurement image can't be reached or removed through the customer's files, and vice versa.
+        owner.get(files + "/" + imageId + "/content").expect(404);
+        owner.delete(files + "/" + imageId).expect(404);
+        owner.delete(images + "/" + fileId).expect(404);
+
+        designer.get(files).expect(200);
+        designer.upload(files, file("a.png", PNG), Map.of()).expect(403);
+        designer.delete(files + "/" + fileId).expect(403);
+        tailor.get(files).expect(403);
+        tailor.get(images).expect(403);
+
+        designer.delete(images + "/" + imageId).expect(204);
+        assertThat(owner.get(images).body).isEmpty();
+        assertThat(owner.get("/api/v1/customers/" + customerId + "/activity").body.findValuesAsText("action"))
+                .contains("CUSTOMER_ATTACHMENT_ADDED", "MEASUREMENT_IMAGE_ADDED", "MEASUREMENT_IMAGE_REMOVED");
+
+        JsonNode profile = owner.get("/api/v1/measurement-profiles/" + profileId).body.get("profile");
+        owner.put("/api/v1/measurement-profiles/" + profileId, Map.of("label", "Images", "active", false,
+                "rowVersion", profile.get("rowVersion").asLong())).expect(200);
+        owner.upload(images, file("b.png", PNG), Map.of()).expect(422);
+        assertThat(owner.code()).isEqualTo("PROFILE_INACTIVE");
+        JsonNode customer = owner.get("/api/v1/customers/" + customerId).body;
+        owner.post("/api/v1/customers/" + customerId + "/deactivate",
+                Map.of("rowVersion", customer.get("rowVersion").asLong())).expect(200);
+        owner.upload(files, file("c.png", PNG), Map.of()).expect(422);
+        assertThat(owner.code()).isEqualTo("CUSTOMER_INACTIVE");
+        assertThat(owner.raw(files + "/" + fileId + "/content").getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void customerPaymentsAndDesignPreferencesComeFromOrderHistory() throws Exception {
+        Client owner = owner();
+        Client designer = staff(owner, "DESIGNER");
+        Client tailor = staff(owner, "TAILOR");
+        long customerId = createCustomer(owner, "9866611122");
+        long kurti = garmentType(owner, "KURTI");
+        Map<String, Object> red = Map.of("garmentTypeId", kurti, "quantity", 1, "unitPrice", 1000,
+                "measurementsNotRequired", true, "design", Map.of("colour", "Red", "fabric", "Silk"));
+        Map<String, Object> lowerRed = Map.of("garmentTypeId", kurti, "quantity", 1, "unitPrice", 500,
+                "measurementsNotRequired", true, "design", Map.of("colour", "red"));
+        Map<String, Object> blue = Map.of("garmentTypeId", kurti, "quantity", 1, "unitPrice", 300,
+                "measurementsNotRequired", true, "design", Map.of("colour", "Blue"));
+        owner.post("/api/v1/orders", Map.of("customerId", customerId, "channel", "WALK_IN", "promisedDate", day(5),
+                "confirm", true, "items", List.of(red, lowerRed, blue),
+                "advancePayment", Map.of("amount", 400, "method", "UPI"))).expect(201);
+        JsonNode cancelled = owner.post("/api/v1/orders", Map.of("customerId", customerId, "channel", "WALK_IN",
+                "promisedDate", day(5), "confirm", true, "items", List.of(blue),
+                "advancePayment", Map.of("amount", 100, "method", "CASH"))).expect(201).body;
+        owner.post("/api/v1/orders/" + cancelled.get("id").asLong() + "/cancel",
+                Map.of("reason", "Changed plans", "rowVersion", cancelled.get("rowVersion").asLong())).expect(200);
+        owner.post("/api/v1/orders", Map.of("customerId", customerId, "channel", "WALK_IN",
+                "items", List.of(Map.of("garmentTypeId", kurti, "quantity", 1,
+                        "design", Map.of("colour", "Green"))))).expect(201);
+
+        JsonNode payments = designer.get("/api/v1/customers/" + customerId + "/payments?size=1").expect(200).body;
+        assertThat(payments.get("billedAmount").decimalValue()).isEqualByComparingTo("1800");
+        assertThat(payments.get("paidAmount").decimalValue()).isEqualByComparingTo("500");
+        assertThat(payments.get("balanceDue").decimalValue()).isEqualByComparingTo("1400");
+        assertThat(payments.at("/payments/totalItems").asInt()).isEqualTo(2);
+        assertThat(payments.at("/payments/items")).hasSize(1);
+        assertThat(payments.at("/payments/items/0/orderStatus").asText()).isEqualTo("CANCELLED");
+
+        JsonNode design = designer.get("/api/v1/customers/" + customerId + "/design-preferences").expect(200).body;
+        assertThat(design.get("designs")).hasSize(3);
+        JsonNode colours = design.get("preferences").findParents("attribute").stream()
+                .filter(p -> p.get("attribute").asText().equals("colour")).findFirst().orElseThrow().get("values");
+        assertThat(colours.findValuesAsText("value")).containsExactly("Red", "Blue");
+        assertThat(colours.get(0).get("count").asInt()).isEqualTo(2);
+
+        tailor.get("/api/v1/customers/" + customerId + "/payments").expect(403);
+        tailor.get("/api/v1/customers/" + customerId + "/design-preferences").expect(403);
+        owner.get("/api/v1/customers/999999999/payments").expect(404);
+    }
+
+    private static String resetToken(SimpleMailMessage message) {
+        Matcher m = Pattern.compile("https://bms\\.example\\.test/reset-password#token=([A-Za-z0-9_-]+)")
+                .matcher(message.getText());
+        assertThat(m.find()).as(message.getText()).isTrue();
+        return m.group(1);
+    }
+
+    private SimpleMailMessage requestReset(Client anonymous, String email, int expectedMails) throws Exception {
+        anonymous.post("/api/v1/auth/password-reset/request", Map.of("email", email)).expect(202);
+        ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail, timeout(5000).times(expectedMails)).send(sent.capture());
+        return sent.getValue();
+    }
+
+    @Test
+    void forgottenPasswordsAreResetThroughASingleUseEmailLink() throws Exception {
+        Client owner = owner();
+        String email = "forgot." + unique() + "@threadsandknots.local";
+        long staffId = owner.post("/api/v1/staff", Map.of("email", email, "fullName", "Forgetful Manager",
+                "role", "MANAGER", "temporaryPassword", "Temporary-Pass-91")).expect(201).body.get("id").asLong();
+        Client session = new Client().login(email, "Temporary-Pass-91");
+        Client anonymous = new Client();
+        anonymous.get("/api/v1/auth/csrf").expect(200);
+        assertThat(anonymous.get("/api/v1/auth/password-reset").expect(200).body.get("enabled").asBoolean())
+                .isTrue();
+        anonymous.post("/api/v1/auth/password-reset/request", Map.of("email", "nobody@example.com")).expect(202);
+        for (int i = 0; i < 5; i++) {
+            anonymous.post("/api/v1/auth/login", Map.of("email", email, "password", "wrong")).expect(401);
+        }
+        anonymous.post("/api/v1/auth/login", Map.of("email", email, "password", "Temporary-Pass-91")).expect(429);
+
+        SimpleMailMessage message = requestReset(anonymous, email.toUpperCase(), 1);
+        assertThat(message.getTo()).containsExactly(email);
+        String token = resetToken(message);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM password_reset_tokens WHERE token_hash = ?",
+                Long.class, token)).isZero();
+
+        String confirm = "/api/v1/auth/password-reset/confirm";
+        anonymous.post(confirm, Map.of("token", token, "newPassword", "short")).expect(400);
+        anonymous.post(confirm, Map.of("token", token, "newPassword", "Bobbin-And-Lace-42")).expect(204);
+        anonymous.post(confirm, Map.of("token", token, "newPassword", "Another-Pass-42")).expect(422);
+        assertThat(anonymous.code()).isEqualTo("INVALID_RESET_TOKEN");
+        session.get("/api/v1/auth/me").expect(401);
+        // The reset also lifts the lockout and clears the forced change of the temporary password.
+        Client signedIn = new Client().login(email, "Bobbin-And-Lace-42");
+        assertThat(signedIn.body.get("mustChangePassword").asBoolean()).isFalse();
+
+        // A link stops working once an owner resets the password.
+        String stale = resetToken(requestReset(anonymous, email, 2));
+        owner.post("/api/v1/staff/" + staffId + "/password-reset", Map.of("temporaryPassword", "Temporary-Pass-92"))
+                .expect(204);
+        anonymous.post(confirm, Map.of("token", stale, "newPassword", "Bobbin-And-Lace-43")).expect(422);
+
+        // At most three links per account per quarter of an hour.
+        requestReset(anonymous, email, 3);
+        anonymous.post("/api/v1/auth/password-reset/request", Map.of("email", email)).expect(202);
+        verify(mail, after(1500).times(3)).send(any(SimpleMailMessage.class));
     }
 }

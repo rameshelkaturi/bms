@@ -1,18 +1,14 @@
 package com.threadsandknots.order;
 
 import com.threadsandknots.audit.AuditController.AuditEventResponse;
+import com.threadsandknots.common.FileStorage;
 import com.threadsandknots.common.PageResponse;
 import com.threadsandknots.customer.CustomerService;
 import com.threadsandknots.order.OrderEnums.Channel;
 import com.threadsandknots.order.OrderEnums.Priority;
 import jakarta.validation.Valid;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.CacheControl;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -37,11 +33,14 @@ public class OrderController {
     private final OrderService service;
     private final OrderAttachmentService attachments;
     private final CustomerService customers;
+    private final CustomerHistoryService history;
 
-    public OrderController(OrderService service, OrderAttachmentService attachments, CustomerService customers) {
+    public OrderController(OrderService service, OrderAttachmentService attachments, CustomerService customers,
+                           CustomerHistoryService history) {
         this.service = service;
         this.attachments = attachments;
         this.customers = customers;
+        this.history = history;
     }
 
     /** {@code status} is an order status code, or {@code OPEN} for confirmed, in-progress and ready orders. */
@@ -69,6 +68,20 @@ public class OrderController {
                                                                @RequestParam(defaultValue = "20") int size) {
         customers.get(customerId);
         return service.search(null, null, null, null, customerId, null, null, false, page, size, "createdAt,desc");
+    }
+
+    @GetMapping("/customers/{customerId}/payments")
+    @PreAuthorize("hasAuthority('ORDER_VIEW') and hasAuthority('CUSTOMER_VIEW')")
+    public CustomerHistoryService.CustomerPayments customerPayments(@PathVariable long customerId,
+                                                                    @RequestParam(defaultValue = "0") int page,
+                                                                    @RequestParam(defaultValue = "20") int size) {
+        return history.payments(customerId, page, size);
+    }
+
+    @GetMapping("/customers/{customerId}/design-preferences")
+    @PreAuthorize("hasAuthority('ORDER_VIEW') and hasAuthority('CUSTOMER_VIEW')")
+    public CustomerHistoryService.DesignPreferences designPreferences(@PathVariable long customerId) {
+        return history.designPreferences(customerId);
     }
 
     @PostMapping("/orders")
@@ -186,15 +199,7 @@ public class OrderController {
     public ResponseEntity<byte[]> content(@PathVariable long id, @PathVariable long attachmentId) {
         OrderAttachmentService.Content content = attachments.content(id, attachmentId);
         OrderAttachment a = content.attachment();
-        boolean image = OrderAttachmentService.isImage(a.getContentType());
-        // Images display inline; PDFs download so no viewer runs under the API's restrictive CSP.
-        ContentDisposition disposition = (image ? ContentDisposition.inline() : ContentDisposition.attachment())
-                .filename(a.getFileName(), StandardCharsets.UTF_8).build();
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(a.getContentType()))
-                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
-                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate())
-                .body(content.bytes());
+        return FileStorage.response(a.getFileName(), a.getContentType(), content.bytes());
     }
 
     @DeleteMapping("/orders/{id}/attachments/{attachmentId}")

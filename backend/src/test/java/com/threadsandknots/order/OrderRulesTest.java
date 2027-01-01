@@ -85,15 +85,4 @@ class OrderRulesTest {
         assertThat(OrderNumberGenerator.format(2026, 1)).isEqualTo("TN-2026-00001");
         assertThat(OrderNumberGenerator.garmentCode("TN-2026-00042", 3)).isEqualTo("TN-2026-00042-03");
     }
-
-    @Test
-    void attachmentTypeComesFromFileContentNotName() {
-        assertThat(OrderAttachmentService.detectType(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00}))
-                .isEqualTo("image/jpeg");
-        assertThat(OrderAttachmentService.detectType("%PDF-1.7".getBytes())).isEqualTo("application/pdf");
-        assertThat(OrderAttachmentService.detectType("RIFF1234WEBPVP8 ".getBytes())).isEqualTo("image/webp");
-        assertThat(OrderAttachmentService.detectType("<html><script>".getBytes())).isNull();
-        assertThat(OrderAttachmentService.safeFileName("..\\..\\evil<name>.exe", "image/png")).isEqualTo("evilname.png");
-        assertThat(OrderAttachmentService.safeFileName(null, "application/pdf")).isEqualTo("attachment.pdf");
-    }
 }

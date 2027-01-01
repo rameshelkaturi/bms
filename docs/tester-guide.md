@@ -173,6 +173,11 @@ payments, and the order history shows creation, confirmation, tasks, trial, qual
 | AUTH-06 | On the change-password page, try `short1`, then `onlyletterslong`, then the same temporary password | Rejected: too short; needs letters and numbers; must differ from current |
 | AUTH-07 | **My account** → change your password | Success; other sessions of the same person are signed out |
 | AUTH-08 | Sign out | Returned to sign-in; the browser Back button doesn't show protected data |
+| AUTH-09 | On sign-in, type a password and press **Show**, then **Hide** | The password is shown, then masked again |
+| AUTH-10 | Without SMTP settings, open sign-in | Hint to ask the boutique owner; no reset link |
+| AUTH-11 | With SMTP set up: **Forgot your password?** → enter a staff email, then an unknown email | Same confirmation both times; only the staff address receives an email |
+| AUTH-12 | Open the emailed link, choose a new password, then open the link again and try another | First change succeeds and signs out other sessions; the second says the link is invalid or expired |
+| AUTH-13 | Request a link, then have the Owner **Reset password** for that person, then use the link | Link is rejected |
 
 ### 5.2 Staff and roles (ADM)
 
@@ -200,7 +205,11 @@ payments, and the order history shows creation, confirmation, tasks, trial, qual
 | CUS-07 | **Deactivate** with a reason | Customer is read-only, hidden from the Active filter, and can't get new orders |
 | CUS-08 | **Reactivate** | Editable again; Activity shows both events |
 | CUS-09 | Open the same customer in two tabs, save in tab 1, then save in tab 2 | Tab 2 says the record was changed by someone else (no silent overwrite) |
-| CUS-10 | Customer page tabs | **Overview**, **Measurements**, **Orders**, **Activity** (Orders only for users who may see orders) |
+| CUS-10 | Customer page tabs | **Overview**, **Measurements**, **Orders**, **Design preferences**, **Payments**, **Attachments**, **Activity** (the order-related three only for users who may see orders) |
+| CUS-11 | **Attachments**: upload a photo and a PDF, then remove one | Photo previews, PDF downloads; removal is confirmed and shows in Activity. Designers can view but not upload |
+| CUS-12 | Upload a text file renamed to `.png`, or a file over 10 MB | Rejected with a clear message |
+| CUS-13 | **Payments** for a customer with paid and cancelled orders | Every payment listed with receipt link; billed and balance exclude cancelled and draft orders |
+| CUS-14 | **Design preferences** for a customer with confirmed orders | Usual choices counted ignoring capitals, then each past garment; draft and cancelled garments aren't listed |
 
 ### 5.4 Garment templates (TPL) — Owner
 
@@ -222,6 +231,8 @@ payments, and the order history shows creation, confirmation, tasks, trial, qual
 | MEA-04 | **Compare versions** 1 and 2 | Only Waist is highlighted, with a +1 in difference |
 | MEA-05 | Switch the display between inches and **Centimetres** | Values convert (34 in = 86.36 cm) |
 | MEA-06 | Open the profile in two tabs, save a version in both | The second shows a conflict and keeps the typed values for review |
+| MEA-07 | On a profile, **Reference images → Add images** (try a PDF too) | Images preview; the PDF is refused |
+| MEA-08 | Make the profile inactive | Existing images stay visible; adding and removing are unavailable |
 
 ### 5.6 Orders (ORD)
 
@@ -446,7 +457,7 @@ Run when upgrading an existing installation (for example the development databas
 
 | ID | Steps | Expected result |
 |---|---|---|
-| REG-01 | Back up the database, stop the old backend, start the new one | The backend log shows Flyway migrating the schema to version 4 (inventory notifications), then "Started BmsApplication" |
+| REG-01 | Back up the database, stop the old backend, start the new one | The backend log shows Flyway migrating the schema to version 5 (phase1 gaps), then "Started BmsApplication" |
 | REG-02 | Open existing customers, measurement profiles, orders, receipts and job cards | Unchanged |
 | REG-03 | Existing garments in production | Same status and history; no tasks until someone adds them; board shows them in their stage |
 | REG-04 | Move an existing garment with the status buttons | Works as before |
@@ -472,11 +483,11 @@ Run when upgrading an existing installation (for example the development databas
 Run these before manual testing; manual testing then concentrates on look and feel, usability and real devices.
 
 ```powershell
-# Backend: 52 unit + API integration tests (needs the disposable threads_knots_test database; it is wiped)
+# Backend: 55 unit + API integration tests (needs the disposable threads_knots_test database; it is wiped)
 $env:TNK_TEST_DB_URL      = 'jdbc:postgresql://127.0.0.1:5432/threads_knots_test'
 $env:TNK_TEST_DB_USER     = 'threads_knots'
 $env:TNK_TEST_DB_PASSWORD = '<password>'
-mvn -f backend\pom.xml test            # expect: Tests run: 52, Failures: 0 … BUILD SUCCESS
+mvn -f backend\pom.xml test            # expect: Tests run: 55, Failures: 0 … BUILD SUCCESS
 
 # Frontend static checks and build
 cd frontend
@@ -484,7 +495,7 @@ npm run typecheck; npm run lint; npm run build
 
 # Browser end-to-end tests (backend and frontend running)
 $env:E2E_EMAIL = '<owner email>'; $env:E2E_PASSWORD = '<owner password>'
-npm run test:e2e                       # expect: 13 passed
+npm run test:e2e                       # expect: 14 passed
 ```
 
 The automated suites already cover: sign-in safety, RBAC, customers, templates, measurement versions and comparison,
